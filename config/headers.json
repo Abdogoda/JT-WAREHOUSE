@@ -1,0 +1,33 @@
+{
+  "fields": {
+    "waybill": {
+      "label": "Waybill",
+      "required": true,
+      "variants": [
+        { "text": "Waybill NO.", "system": "VIP", "language": "English" },
+        { "text": "رقم بوليصة الشحن", "system": "VIP", "language": "Arabic" },
+        { "text": "运单编号", "system": "VIP", "language": "Chinese" },
+        { "text": "Waybill Number", "system": "JMS", "language": "English" }
+      ]
+    },
+    "pickup": {
+      "label": "Customer's pickup information",
+      "required": true,
+      "variants": [
+        { "text": "Customer's pickup information", "system": "ANY", "language": "English" },
+        { "text": "معلومات انتقاء البضائع للعميل", "system": "VIP", "language": "Arabic" },
+        { "text": "客户拣货信息", "system": "VIP", "language": "Chinese" }
+      ]
+    },
+    "remarks": {
+      "label": "Remarks",
+      "required": true,
+      "variants": [
+        { "text": "Remarks", "system": "VIP", "language": "English" },
+        { "text": "ملاحظات", "system": "VIP", "language": "Arabic" },
+        { "text": "备注", "system": "VIP", "language": "Chinese" },
+        { "text": "Receiver's Remarks", "system": "JMS", "language": "English" }
+      ]
+    }
+  }
+}

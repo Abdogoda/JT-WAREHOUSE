@@ -1,0 +1,918 @@
+/**
+ * Full Internationalization (i18n) module for English (en), Arabic (ar), and Chinese (zh).
+ * Translates every static label, dynamic message, template field name, parser/validator reason,
+ * toast notification, and page direction (LTR / RTL), persisted in localStorage.
+ */
+
+const LANG_STORAGE_KEY = 'jnt_woc_lang_v1';
+export const SUPPORTED_LANGS = ['en', 'ar', 'zh'];
+
+export const TRANSLATIONS = {
+  en: {
+    _dir: 'ltr',
+    _name: 'English',
+    _short: 'EN',
+    pageTitle: 'J&T Express — Warehouse Order Converter',
+    brandSubtitle: 'Warehouse Outbound Order Converter',
+    wmsBadge: 'WMS Tool',
+    btnCustomersJson: 'customers.json',
+    btnCustomersJsonTitle: 'Download customers.json with any customers or SKUs added during this session',
+    btnSettings: 'Settings',
+    langLabel: 'Language',
+    themeLabel: 'Theme',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    themeSystem: 'Device',
+
+    // Stepper
+    step1Title: 'Customer',
+    step1SubDefault: 'Select shipper code',
+    step2Title: 'Upload Sheet',
+    step2SubDefault: 'VIP or JMS .xlsx',
+    step3Title: 'Review',
+    step3SubDefault: 'Verify SKUs & errors',
+    step3SubDone: 'Parsed & validated',
+    step4Title: 'Download',
+    step4SubDefault: 'Export warehouse .xlsx',
+    step4SubReady: 'Ready to download',
+
+    // Settings panel
+    settingsTitle: 'Template & Export Settings',
+    settingsSavedBadge: 'Saved locally',
+    settingsSubtitle: 'All defaults from the warehouse template are pre-filled. Adjust only when needed.',
+    btnResetDefaults: 'Reset to Defaults',
+    btnSaveSettings: 'Save & Close',
+    ariaCloseSettings: 'Close settings',
+
+    // Persistent customers.json vs localStorage mismatch banner
+    catalogMismatchTitle: 'Local customer data does not match customers.json — contact owner to update.',
+    catalogMismatchDiffAdded: 'Added: {list}',
+    catalogMismatchDiffModified: 'Modified: {list}',
+    catalogMismatchDiffDeleted: 'Deleted: {list}',
+
+    // Customer edit & delete
+    btnEditCustomer: 'Edit',
+    btnDeleteCustomer: 'Delete',
+    editCustomerModalTitle: 'Edit Customer',
+    btnSaveCustomer: 'Save Customer',
+    editCustomerSkusLabel: 'Customer SKUs',
+    btnAddSkuRow: '+ Add SKU',
+    skuColCode: 'SKU Code',
+    skuColLabel: 'Label (optional)',
+    skuColAliases: 'Aliases (comma-separated)',
+    editCustomerIgnoredLabel: 'Ignored Names (one per line — digital services with empty SKU)',
+    confirmDeleteCustomer: 'Delete customer "{code}" ({name}) from local storage?',
+    toggleMergeTitle: 'Merge duplicate SKUs within the same waybill',
+    toggleMergeDesc: 'Combines repeated SKU rows inside a single waybill by summing quantities (default: off).',
+    toggleValidOnlyTitle: 'Allow downloading valid rows when errors exist',
+    toggleValidOnlyDesc: 'When off (default), blocking errors disable the Download button until fixed.',
+
+    // Template field labels
+    fields: {
+      'Warehouse Code': 'Warehouse Code',
+      'Outbound Order Type': 'Outbound Order Type',
+      'Receiver': 'Receiver',
+      'Phone No.': 'Phone No.',
+      'Country': 'Country',
+      'Province': 'Province',
+      'City': 'City',
+      'District': 'District',
+      'Detailed Address': 'Detailed Address',
+      'Short Address': 'Short Address',
+      'Order Payment Time': 'Order Payment Time',
+      'Promised Delivery Time': 'Promised Delivery Time',
+      'Carrier': 'Carrier',
+      'Inventory Status': 'Inventory Status',
+      'Production Date': 'Production Date',
+      'Expiry Date': 'Expiry Date',
+      'Inbound Date': 'Inbound Date',
+      'Production Batch No.': 'Production Batch No.',
+      'Production Batch': 'Production Batch'
+    },
+
+    // Step 1: Customer
+    customerHeading: '1. Customer (Shipper Code)',
+    customerSubtitle: 'Pick an existing customer or add a new one',
+    btnNewCustomer: 'New Customer',
+    customerSearchLabel: 'Search or select customer',
+    customerSearchPlaceholder: 'Type customer code or name (e.g. EG01-EG021, Fayroz)...',
+    ariaClearCustomer: 'Clear selected customer',
+    noCustomerMatches: 'No customer matches "{query}"',
+    btnAddNewInline: '+ Add New',
+    badgeNew: 'New',
+    skuCountShort: '{count} SKUs',
+    customerMetaSkus: '{count} SKU',
+    customerMetaSkusPlural: '{count} SKUs',
+    customerMetaAliases: '{count} alias',
+    customerMetaAliasesPlural: '{count} aliases',
+    customerMetaIgnored: '{count} ignored',
+    btnViewSkus: 'View SKUs',
+    btnHideSkus: 'Hide SKUs',
+    newCustomerFormTitle: 'Add New Customer (Session)',
+    btnCancel: 'Cancel',
+    newCustomerCodeLabel: 'Customer / Shipper Code *',
+    newCustomerCodePlaceholder: 'e.g. EG01-EG099',
+    newCustomerNameLabel: 'Customer Name *',
+    newCustomerNamePlaceholder: 'e.g. Acme Store',
+    newCustomerSkusLabel: 'Known SKUs (optional — one per line or comma-separated)',
+    newCustomerSkusHint: 'Without SKUs, the parser uses pattern extraction and flags SKUs as unverified.',
+    btnAddSelectCustomer: 'Add & Select Customer',
+    skuPanelTitle: 'Registered Customer SKUs',
+    skuCountRatio: '{shown} / {total} SKUs',
+    skuFilterPlaceholder: 'Filter SKUs, labels, or aliases...',
+    skuAliasTag: 'alias: {alias}',
+    skuEmptyNone: 'No SKUs registered yet. Pattern fallback will be used.',
+    skuEmptyFilter: 'No matching SKUs.',
+    skuIgnoredCount: 'Ignored names: {count}',
+    skuIgnoredNone: 'No ignored names',
+    btnDownloadCustomers: 'Download customers.json',
+
+    // Step 2: Upload
+    uploadHeading: '2. Upload Orders Sheet',
+    uploadSubtitle: 'Supports J&T VIP (English, Arabic, Chinese) & JMS exports — auto-detected',
+    dropZonePromptPrefix: 'Drag & drop your orders Excel file here, or',
+    dropZoneBrowse: 'browse',
+    dropZoneSubAccepts: 'Accepts',
+    dropZoneSubAnd: 'and',
+    dropZoneSubColumns: 'Columns matched in any position',
+    ordersCountLabel: '{count} orders',
+    detectedBadge: 'Detected: {type}',
+    sheetTypeJms: 'JMS',
+    sheetTypeVip: 'VIP ({lang})',
+    langNameEnglish: 'English',
+    langNameArabic: 'Arabic',
+    langNameChinese: 'Chinese',
+
+    // Progress & Fatal Errors
+    progressReading: 'Reading {file}...',
+    progressValidatingCols: 'Validating required columns...',
+    progressParsing: 'Parsing {count} orders...',
+    progressParsedCount: 'Parsed {done} / {total} orders...',
+    progressValidatingOut: 'Validating output...',
+    progressDone: 'Done',
+    errInitTitle: 'Initialization Error',
+    errInitMsg: 'Could not load app configuration. If opening directly via file://, please serve this folder over HTTP (e.g. GitHub Pages or a local static server). ({detail})',
+    errInvalidFileTitle: 'Invalid File Format',
+    errInvalidFileMsg: '"{file}" is not an Excel file. Please upload a .xlsx or .xls orders export from J&T VIP or JMS.',
+    errMissingColsTitle: 'Missing Required Columns',
+    errMissingColsMsg: 'The sheet must include the Waybill, Customer\'s pickup information, and Remarks columns. Missing: {missing}. Found headers: {found}.',
+    errEmptySheetTitle: 'Empty Sheet',
+    errEmptySheetMsg: 'The sheet contains headers but no non-empty order rows.',
+    errReadTitle: 'Could Not Read Workbook',
+    errReadGeneric: 'Unknown error while reading Excel file.',
+    errMissingFieldWaybill: 'Waybill',
+    errMissingFieldPickup: 'Customer\'s pickup information',
+    errMissingFieldRemarks: 'Remarks',
+    noHeadersFound: '(no headers found)',
+
+    // KPIs & Download CTA
+    kpiOrders: 'Orders',
+    kpiOrdersSub: '{ok} OK • {warn} warn • {err} err',
+    kpiItems: 'Item Rows',
+    kpiItemsSub: '{units} total units',
+    kpiItemsSubIgnored: '{units} total units • {ignored} ignored',
+    kpiWarnings: 'Warnings',
+    kpiWarningsSubUnknown: '{count} unknown/unverified SKU(s)',
+    kpiWarningsSubNone: 'No unknown SKUs',
+    kpiErrors: 'Errors',
+    kpiErrorsSubZero: 'Zero blocking errors',
+    kpiErrorsSubAffected: '{count} order(s) affected',
+    exportCardTitle: '4. Export Sheet',
+    btnDownloadXlsx: 'Download .xlsx',
+    btnGeneratingXlsx: 'Generating .xlsx...',
+    downloadHintNoRows: 'No valid item rows to export',
+    downloadHintBlocked: 'Blocked by {count} error(s) (or enable valid-rows toggle in Settings)',
+    downloadHintValidOnly: 'Exporting {count} valid rows (skipping errored orders)',
+    downloadHintReady: 'Ready: {count} rows to export',
+
+    // Unknown SKUs panel
+    unknownSkusTitle: 'Unknown or Unverified SKUs Detected',
+    unknownSkusDesc: 'The sheet can still be downloaded. Copy the JSON snippet below to add these SKUs to data/customers.json.',
+    btnCopyJson: 'Copy as JSON',
+    btnAddToSession: 'Add to Customer (Session)',
+    btnAddToSessionNeedCustomer: 'Select or create a customer first',
+    badgeUnknown: 'Unknown',
+    badgeUnverified: 'Unverified',
+    unknownWaybills: 'Waybills: {list}',
+    unknownMoreWaybills: ' (+{count} more)',
+    unitsLabel: '{count} units',
+
+    // Review workspace tabs, filters, tables
+    tabPreview: 'Preview Items',
+    tabIssues: 'Errors & Warnings',
+    tableSearchPlaceholder: 'Search waybill, SKU, text...',
+    filterAll: 'All statuses',
+    filterOk: 'OK only',
+    filterWarning: 'Warnings only',
+    filterError: 'Errors only',
+    btnExportCsv: 'Export Errors CSV',
+    colRow: 'Row',
+    colWaybill: 'Waybill',
+    colSku: 'Goods Code (SKU)',
+    colQty: 'Qty',
+    colSource: 'Source',
+    colStatus: 'Status',
+    colOrigItemText: 'Original Item Text',
+    colSeverity: 'Severity',
+    colReason: 'Reason',
+    colOrigText: 'Original Text',
+    badgeOk: 'OK',
+    badgeWarning: 'Warning',
+    badgeOrderErr: 'Order Err',
+    badgeError: 'Error',
+    sourcePickup: 'Pickup',
+    sourceRemarks: 'Remarks',
+    aliasTooltip: 'Mapped from alias {alias}',
+    emptyPreviewFilter: 'No items match the current filter.',
+    emptyIssuesNone: 'No errors or warnings found!',
+    emptyIssuesFilter: 'No issues match the current filter.',
+    paginationInfo: 'Showing {start}–{end} of {total} item rows (Page {page} of {pages})',
+    btnPrev: 'Previous',
+    btnNext: 'Next',
+
+    // Parser / Validator dynamic issue reasons
+    issueReasons: {
+      MISSING_WAYBILL: 'Missing waybill number',
+      EMPTY_ORDER: 'No items found in pickup information or remarks',
+      EMPTY_ALL_IGNORED: 'No shippable items found (all entries were ignored)',
+      MISSING_SKU: 'Item has no SKU',
+      INVALID_QTY: 'Quantity "{qty}" must be a positive integer',
+      DEFAULT_QTY: 'Quantity missing; defaulted to 1',
+      UNKNOWN_SKU: 'SKU "{sku}" is not in the customer\'s SKU list',
+      UNVERIFIED_SKU: 'SKU "{sku}" is unverified (no customer SKU list)',
+      MALFORMED_JSON_FALLBACK: 'Malformed or truncated JSON in pickup information; fell back to text parser',
+      DUPLICATE_WAYBILL: 'Duplicate waybill in sheet (also on row(s) {rows})'
+    },
+
+    // CSV headers
+    csvHeaders: ['Severity', 'Excel Row', 'Waybill', 'Code', 'Reason', 'Original Text'],
+
+    // Toasts
+    toastInvalidFile: 'Please upload a valid .xlsx or .xls file',
+    toastMissingCols: 'Required columns missing in sheet',
+    toastParsedOk: 'Parsed {count} orders ({type})',
+    toastReadFailed: 'Failed to read Excel file',
+    toastSettingsReset: 'Settings reset to warehouse template defaults',
+    toastSettingsSaved: 'Settings saved to local storage',
+    toastSyncedFromBase: 'Customer catalog reloaded from base customers.json',
+    toastCustomerExists: 'Customer "{code}" already exists — selecting it.',
+    toastCustomerAdded: 'Added customer {code} ({count} SKUs)',
+    toastCustomerUpdated: 'Updated customer {code} in local storage',
+    toastCustomerDeleted: 'Deleted customer {code} from local storage',
+    toastCustomerCodeConflict: 'Customer code "{code}" already exists',
+    toastCopiedJson: 'Copied unknown SKUs JSON snippet to clipboard',
+    toastCopyFailed: 'Copy failed — select and copy from the preview box',
+    toastAddedUnknownSkus: 'Added {count} SKU(s) to {code} for this session',
+    toastExportedCsv: 'Exported issues CSV',
+    toastNoCustomerTip: 'Tip: No customer selected — Shipper Code column will be left empty.',
+    toastDownloadedXlsx: 'Downloaded {file} ({count} item rows)',
+    toastExportFailed: 'Export failed: {detail}',
+    toastDownloadedCustomers: 'Downloaded updated customers.json',
+
+    // Footer
+    footerBrand: '© J&T Express — Warehouse Outbound Converter',
+    footerNote: 'All Excel processing runs 100% locally in your browser. No order data is uploaded or stored on any server.'
+  },
+
+  ar: {
+    _dir: 'rtl',
+    _name: 'العربية',
+    _short: 'عربي',
+    pageTitle: 'J&T Express — محوّل طلبات المستودع',
+    brandSubtitle: 'محوّل أوامر الصرف للمستودع',
+    wmsBadge: 'أداة WMS',
+    btnCustomersJson: 'customers.json',
+    btnCustomersJsonTitle: 'تنزيل ملف customers.json متضمناً العملاء والرموز المضافة خلال هذه الجلسة',
+    btnSettings: 'الإعدادات',
+    langLabel: 'اللغة',
+    themeLabel: 'المظهر',
+    themeLight: 'فاتح',
+    themeDark: 'داكن',
+    themeSystem: 'الجهاز',
+
+    // Stepper
+    step1Title: 'العميل',
+    step1SubDefault: 'اختر كود الشاحن',
+    step2Title: 'رفع الملف',
+    step2SubDefault: 'ملف VIP أو JMS',
+    step3Title: 'المراجعة',
+    step3SubDefault: 'تحقق من الـ SKU والأخطاء',
+    step3SubDone: 'تم التحليل والتحقق',
+    step4Title: 'التنزيل',
+    step4SubDefault: 'تصدير ملف المستودع .xlsx',
+    step4SubReady: 'جاهز للتنزيل',
+
+    // Settings panel
+    settingsTitle: 'إعدادات القالب والتصدير',
+    settingsSavedBadge: 'محفوظة محلياً',
+    settingsSubtitle: 'جميع القيم الافتراضية لقالب المستودع مُعبأة مسبقاً. عدّلها عند الحاجة فقط.',
+    btnResetDefaults: 'استعادة الافتراضي',
+    btnSaveSettings: 'حفظ وإغلاق',
+    ariaCloseSettings: 'إغلاق الإعدادات',
+
+    // Persistent customers.json vs localStorage mismatch banner
+    catalogMismatchTitle: 'بيانات العملاء المحلية لا تطابق customers.json — يرجى التواصل مع المالك للتحديث.',
+    catalogMismatchDiffAdded: 'مُضاف: {list}',
+    catalogMismatchDiffModified: 'مُعدّل: {list}',
+    catalogMismatchDiffDeleted: 'محذوف: {list}',
+
+    // Customer edit & delete
+    btnEditCustomer: 'تعديل',
+    btnDeleteCustomer: 'حذف',
+    editCustomerModalTitle: 'تعديل بيانات العميل',
+    btnSaveCustomer: 'حفظ التعديلات',
+    editCustomerSkusLabel: 'رموز SKU الخاصة بالعميل',
+    btnAddSkuRow: '+ إضافة SKU',
+    skuColCode: 'رمز SKU',
+    skuColLabel: 'الوصف (اختياري)',
+    skuColAliases: 'الأسماء البديلة (مفصولة بفاصلة)',
+    editCustomerIgnoredLabel: 'الأسماء المتجاهلة (اسم في كل سطر — خدمات رقمية بدون SKU)',
+    confirmDeleteCustomer: 'هل تريد حذف العميل "{code}" ({name}) من التخزين المحلي؟',
+    toggleMergeTitle: 'دمج رموز SKU المكررة داخل نفس البوليصة',
+    toggleMergeDesc: 'يجمع صفوف نفس الـ SKU داخل بوليصة واحدة بجمع الكميات (الافتراضي: إيقاف).',
+    toggleValidOnlyTitle: 'السماح بتنزيل الصفوف الصالحة عند وجود أخطاء',
+    toggleValidOnlyDesc: 'عند الإيقاف (الافتراضي)، تمنع الأخطاء زر التنزيل حتى يتم تصحيحها.',
+
+    // Template field labels
+    fields: {
+      'Warehouse Code': 'كود المستودع',
+      'Outbound Order Type': 'نوع أمر الصرف',
+      'Receiver': 'المستلم',
+      'Phone No.': 'رقم الهاتف',
+      'Country': 'الدولة',
+      'Province': 'المحافظة / المنطقة',
+      'City': 'المدينة',
+      'District': 'الحي / المركز',
+      'Detailed Address': 'العنوان التفصيلي',
+      'Short Address': 'العنوان المختصر',
+      'Order Payment Time': 'وقت دفع الطلب',
+      'Promised Delivery Time': 'وقت التسليم المتوقع',
+      'Carrier': 'شركة الشحن',
+      'Inventory Status': 'حالة المخزون',
+      'Production Date': 'تاريخ الإنتاج',
+      'Expiry Date': 'تاريخ الانتهاء',
+      'Inbound Date': 'تاريخ الإدخال',
+      'Production Batch No.': 'رقم تشغيلة الإنتاج',
+      'Production Batch': 'دفعة الإنتاج'
+    },
+
+    // Step 1: Customer
+    customerHeading: '1. العميل (كود الشاحن)',
+    customerSubtitle: 'اختر عميلاً مسجلاً أو أضف عميلاً جديداً',
+    btnNewCustomer: 'عميل جديد',
+    customerSearchLabel: 'ابحث عن العميل أو اختره',
+    customerSearchPlaceholder: 'اكتب كود العميل أو اسمه (مثل EG01-EG021، Fayroz)...',
+    ariaClearCustomer: 'مسح العميل المحدد',
+    noCustomerMatches: 'لا يوجد عميل مطابق لـ "{query}"',
+    btnAddNewInline: '+ إضافة جديد',
+    badgeNew: 'جديد',
+    skuCountShort: '{count} SKU',
+    customerMetaSkus: '{count} SKU',
+    customerMetaSkusPlural: '{count} SKU',
+    customerMetaAliases: '{count} اسم بديل',
+    customerMetaAliasesPlural: '{count} أسماء بديلة',
+    customerMetaIgnored: '{count} مُتجاهل',
+    btnViewSkus: 'عرض الـ SKUs',
+    btnHideSkus: 'إخفاء الـ SKUs',
+    newCustomerFormTitle: 'إضافة عميل جديد (للجلسة)',
+    btnCancel: 'إلغاء',
+    newCustomerCodeLabel: 'كود العميل / الشاحن *',
+    newCustomerCodePlaceholder: 'مثال: EG01-EG099',
+    newCustomerNameLabel: 'اسم العميل *',
+    newCustomerNamePlaceholder: 'مثال: متجر النور',
+    newCustomerSkusLabel: 'رموز SKU المعروفة (اختياري — رمز في كل سطر أو مفصولة بفاصلة)',
+    newCustomerSkusHint: 'بدون قائمة SKU، يستخدم المحلل الاستخراج التلقائي ويصنف الرموز كغير موثّقة.',
+    btnAddSelectCustomer: 'إضافة واختيار العميل',
+    skuPanelTitle: 'رموز SKU المسجلة للعميل',
+    skuCountRatio: '{shown} / {total} SKU',
+    skuFilterPlaceholder: 'ابحث في الرموز أو الوصف أو الأسماء البديلة...',
+    skuAliasTag: 'بديل: {alias}',
+    skuEmptyNone: 'لا توجد رموز SKU مسجلة بعد. سيتم استخدام التحليل التلقائي.',
+    skuEmptyFilter: 'لا توجد رموز SKU مطابقة.',
+    skuIgnoredCount: 'الأسماء المتجاهلة: {count}',
+    skuIgnoredNone: 'لا توجد أسماء متجاهلة',
+    btnDownloadCustomers: 'تنزيل customers.json',
+
+    // Step 2: Upload
+    uploadHeading: '2. رفع شيت الطلبات',
+    uploadSubtitle: 'يدعم تصديرات J&T VIP (إنجليزي، عربي، صيني) و JMS — يتم الكشف تلقائياً',
+    dropZonePromptPrefix: 'اسحب وأفلت ملف إكسل الطلبات هنا، أو',
+    dropZoneBrowse: 'تصفّح جهازك',
+    dropZoneSubAccepts: 'يدعم',
+    dropZoneSubAnd: 'و',
+    dropZoneSubColumns: 'يتم التعرف على الأعمدة في أي ترتيب',
+    ordersCountLabel: '{count} طلب',
+    detectedBadge: 'النوع المكتشف: {type}',
+    sheetTypeJms: 'JMS',
+    sheetTypeVip: 'VIP ({lang})',
+    langNameEnglish: 'إنجليزي',
+    langNameArabic: 'عربي',
+    langNameChinese: 'صيني',
+
+    // Progress & Fatal Errors
+    progressReading: 'جارٍ قراءة {file}...',
+    progressValidatingCols: 'جارٍ التحقق من الأعمدة المطلوبة...',
+    progressParsing: 'جارٍ تحليل {count} طلب...',
+    progressParsedCount: 'تم تحليل {done} / {total} طلب...',
+    progressValidatingOut: 'جارٍ التحقق من النتائج...',
+    progressDone: 'تم',
+    errInitTitle: 'خطأ في التهيئة',
+    errInitMsg: 'تعذّر تحميل ملفات الإعداد. عند الفتح عبر file:// يُرجى تشغيل المجلد عبر خادم HTTP محلي أو GitHub Pages. ({detail})',
+    errInvalidFileTitle: 'صيغة ملف غير صالحة',
+    errInvalidFileMsg: 'الملف "{file}" ليس ملف إكسل. يُرجى رفع ملف .xlsx أو .xls من نظام J&T VIP أو JMS.',
+    errMissingColsTitle: 'أعمدة مطلوبة مفقودة',
+    errMissingColsMsg: 'يجب أن يحتوي الملف على أعمدة: رقم البوليصة، ومعلومات انتقاء البضائع للعميل، والملاحظات. المفقود: {missing}. الأعمدة الموجودة: {found}.',
+    errEmptySheetTitle: 'ملف فارغ',
+    errEmptySheetMsg: 'يحتوي الملف على عناوين الأعمدة فقط دون أي صفوف طلبات.',
+    errReadTitle: 'تعذّرت قراءة ملف الإكسل',
+    errReadGeneric: 'حدث خطأ غير معروف أثناء قراءة ملف الإكسل.',
+    errMissingFieldWaybill: 'رقم البوليصة',
+    errMissingFieldPickup: 'معلومات انتقاء البضائع للعميل',
+    errMissingFieldRemarks: 'الملاحظات',
+    noHeadersFound: '(لم يتم العثور على عناوين)',
+
+    // KPIs & Download CTA
+    kpiOrders: 'الطلبات',
+    kpiOrdersSub: '{ok} سليم • {warn} تحذير • {err} خطأ',
+    kpiItems: 'صفوف الأصناف',
+    kpiItemsSub: 'إجمالي {units} قطعة',
+    kpiItemsSubIgnored: 'إجمالي {units} قطعة • {ignored} متجاهل',
+    kpiWarnings: 'التحذيرات',
+    kpiWarningsSubUnknown: '{count} رمز SKU غير معروف/غير موثّق',
+    kpiWarningsSubNone: 'لا توجد رموز غير معروفة',
+    kpiErrors: 'الأخطاء',
+    kpiErrorsSubZero: 'لا توجد أخطاء مانعة',
+    kpiErrorsSubAffected: '{count} طلب متأثر',
+    exportCardTitle: '4. تصدير الشيت',
+    btnDownloadXlsx: 'تنزيل .xlsx',
+    btnGeneratingXlsx: 'جارٍ إنشاء .xlsx...',
+    downloadHintNoRows: 'لا توجد صفوف صالحة للتصدير',
+    downloadHintBlocked: 'موقوف بسبب {count} خطأ (أو فعّل خيار الصفوف الصالحة من الإعدادات)',
+    downloadHintValidOnly: 'تصدير {count} صف صالح (مع تخطي الطلبات المعيبة)',
+    downloadHintReady: 'جاهز: {count} صف للتصدير',
+
+    // Unknown SKUs panel
+    unknownSkusTitle: 'تم اكتشاف رموز SKU غير معروفة أو غير موثّقة',
+    unknownSkusDesc: 'يمكنك تنزيل الملف رغم ذلك. انسخ كود JSON أدناه لإضافة هذه الرموز إلى data/customers.json.',
+    btnCopyJson: 'نسخ كـ JSON',
+    btnAddToSession: 'إضافة للعميل (للجلسة)',
+    btnAddToSessionNeedCustomer: 'اختر أو أضف عميلاً أولاً',
+    badgeUnknown: 'غير معروف',
+    badgeUnverified: 'غير موثّق',
+    unknownWaybills: 'البوالص: {list}',
+    unknownMoreWaybills: ' (+{count} أخرى)',
+    unitsLabel: '{count} قطعة',
+
+    // Review workspace tabs, filters, tables
+    tabPreview: 'معاينة الأصناف',
+    tabIssues: 'الأخطاء والتحذيرات',
+    tableSearchPlaceholder: 'ابحث برقم البوليصة، SKU، أو النص...',
+    filterAll: 'كل الحالات',
+    filterOk: 'السليم فقط',
+    filterWarning: 'التحذيرات فقط',
+    filterError: 'الأخطاء فقط',
+    btnExportCsv: 'تصدير الأخطاء CSV',
+    colRow: 'الصف',
+    colWaybill: 'رقم البوليصة',
+    colSku: 'كود الصنف (SKU)',
+    colQty: 'الكمية',
+    colSource: 'المصدر',
+    colStatus: 'الحالة',
+    colOrigItemText: 'نص الصنف الأصلي',
+    colSeverity: 'الدرجة',
+    colReason: 'السبب',
+    colOrigText: 'النص الأصلي',
+    badgeOk: 'سليم',
+    badgeWarning: 'تحذير',
+    badgeOrderErr: 'خطأ بالطلب',
+    badgeError: 'خطأ',
+    sourcePickup: 'معلومات الالتقاط',
+    sourceRemarks: 'الملاحظات',
+    aliasTooltip: 'تم التحويل من الاسم البديل {alias}',
+    emptyPreviewFilter: 'لا توجد أصناف مطابقة للبحث الحالي.',
+    emptyIssuesNone: 'لا توجد أخطاء أو تحذيرات!',
+    emptyIssuesFilter: 'لا توجد مشاكل مطابقة للبحث الحالي.',
+    paginationInfo: 'عرض {start}–{end} من أصل {total} صف (صفحة {page} من {pages})',
+    btnPrev: 'السابق',
+    btnNext: 'التالي',
+
+    // Parser / Validator dynamic issue reasons
+    issueReasons: {
+      MISSING_WAYBILL: 'رقم البوليصة مفقود',
+      EMPTY_ORDER: 'لا توجد أصناف في معلومات الالتقاط أو الملاحظات',
+      EMPTY_ALL_IGNORED: 'لا توجد أصناف قابلة للشحن (جميع البنود ضمن قائمة التجاهل)',
+      MISSING_SKU: 'الصنف لا يحتوي على رمز SKU',
+      INVALID_QTY: 'الكمية "{qty}" يجب أن تكون عدداً صحيحاً موجباً',
+      DEFAULT_QTY: 'الكمية غير محددة؛ تم ضبطها تلقائياً إلى 1',
+      UNKNOWN_SKU: 'الرمز "{sku}" غير موجود في قائمة SKU الخاصة بالعميل',
+      UNVERIFIED_SKU: 'الرمز "{sku}" غير موثّق (لا توجد قائمة SKU للعميل)',
+      MALFORMED_JSON_FALLBACK: 'بيانات JSON غير مكتملة أو تالفة؛ تم التراجع للمحلل النصي',
+      DUPLICATE_WAYBILL: 'رقم بوليصة مكرر في الملف (موجود أيضاً في الصف {rows})'
+    },
+
+    csvHeaders: ['الدرجة', 'صف إكسل', 'رقم البوليصة', 'الكود', 'السبب', 'النص الأصلي'],
+
+    // Toasts
+    toastInvalidFile: 'يُرجى رفع ملف .xlsx أو .xls صالح',
+    toastMissingCols: 'توجد أعمدة مطلوبة مفقودة في الملف',
+    toastParsedOk: 'تم تحليل {count} طلب ({type})',
+    toastReadFailed: 'فشلت قراءة ملف الإكسل',
+    toastSettingsReset: 'تمت استعادة الإعدادات الافتراضية لقالب المستودع',
+    toastSettingsSaved: 'تم حفظ الإعدادات في التخزين المحلي',
+    toastSyncedFromBase: 'تمت إعادة تحميل بيانات العملاء من ملف customers.json الأساسي',
+    toastCustomerExists: 'العميل "{code}" موجود بالفعل — تم اختياره.',
+    toastCustomerAdded: 'تمت إضافة العميل {code} ({count} SKU)',
+    toastCustomerUpdated: 'تم تحديث العميل {code} في التخزين المحلي',
+    toastCustomerDeleted: 'تم حذف العميل {code} من التخزين المحلي',
+    toastCustomerCodeConflict: 'كود العميل "{code}" مستخدم بالفعل',
+    toastCopiedJson: 'تم نسخ كود JSON للرموز غير المعروفة',
+    toastCopyFailed: 'تعذّر النسخ — يرجى النسخ يدوياً من المربع',
+    toastAddedUnknownSkus: 'تمت إضافة {count} رمز SKU إلى {code} لهذه الجلسة',
+    toastExportedCsv: 'تم تصدير ملف الأخطاء CSV',
+    toastNoCustomerTip: 'تنبيه: لم يتم اختيار عميل — سيُترك عمود كود الشاحن فارغاً.',
+    toastDownloadedXlsx: 'تم تنزيل {file} ({count} صف)',
+    toastExportFailed: 'فشل التصدير: {detail}',
+    toastDownloadedCustomers: 'تم تنزيل ملف customers.json المحدّث',
+
+    footerBrand: '© J&T Express — محوّل أوامر الصرف للمستودع',
+    footerNote: 'تتم معالجة جميع ملفات إكسل محلياً بالكامل داخل المتصفح. لا يتم رفع أو حفظ أي بيانات طلبات على أي خادم.'
+  },
+
+  zh: {
+    _dir: 'ltr',
+    _name: '中文',
+    _short: '中文',
+    pageTitle: 'J&T Express — 仓库出库单转换工具',
+    brandSubtitle: '仓库出库订单导入转换工具',
+    wmsBadge: 'WMS 工具',
+    btnCustomersJson: 'customers.json',
+    btnCustomersJsonTitle: '下载包含本次会话新增客户与 SKU 的 customers.json',
+    btnSettings: '设置',
+    langLabel: '语言',
+    themeLabel: '主题',
+    themeLight: '浅色',
+    themeDark: '深色',
+    themeSystem: '跟随系统',
+
+    // Stepper
+    step1Title: '选择客户',
+    step1SubDefault: '选择货主编码',
+    step2Title: '上传表格',
+    step2SubDefault: 'VIP 或 JMS .xlsx',
+    step3Title: '核对预览',
+    step3SubDefault: '核对 SKU 与异常',
+    step3SubDone: '已解析并校验',
+    step4Title: '下载导出',
+    step4SubDefault: '导出出库单导入表',
+    step4SubReady: '可立即下载',
+
+    // Settings panel
+    settingsTitle: '模板与导出设置',
+    settingsSavedBadge: '已本地保存',
+    settingsSubtitle: '所有仓库模板默认值均已预填，仅在需要时修改。',
+    btnResetDefaults: '恢复默认',
+    btnSaveSettings: '保存并关闭',
+    ariaCloseSettings: '关闭设置',
+
+    // Persistent customers.json vs localStorage mismatch banner
+    catalogMismatchTitle: '本地客户数据与 customers.json 不一致 — 请联系管理员更新。',
+    catalogMismatchDiffAdded: '新增：{list}',
+    catalogMismatchDiffModified: '已修改：{list}',
+    catalogMismatchDiffDeleted: '已删除：{list}',
+
+    // Customer edit & delete
+    btnEditCustomer: '编辑',
+    btnDeleteCustomer: '删除',
+    editCustomerModalTitle: '编辑客户',
+    btnSaveCustomer: '保存客户',
+    editCustomerSkusLabel: '客户 SKU 列表',
+    btnAddSkuRow: '+ 添加 SKU',
+    skuColCode: 'SKU 编码',
+    skuColLabel: '名称（可选）',
+    skuColAliases: '别名（用逗号分隔）',
+    editCustomerIgnoredLabel: '忽略名称（每行一个 — 无 SKU 的数字服务项）',
+    confirmDeleteCustomer: '确定从本地存储中删除客户 “{code}”（{name}）吗？',
+    toggleMergeTitle: '合并同一运单内的重复 SKU',
+    toggleMergeDesc: '将同一运单内相同的 SKU 合并为一行并累加数量（默认关闭）。',
+    toggleValidOnlyTitle: '存在错误时允许仅导出有效行',
+    toggleValidOnlyDesc: '关闭时（默认），存在阻塞错误将禁用下载按钮，直至修正。',
+
+    // Template field labels
+    fields: {
+      'Warehouse Code': '仓库编码',
+      'Outbound Order Type': '出库单类型',
+      'Receiver': '收件人',
+      'Phone No.': '联系电话',
+      'Country': '国家',
+      'Province': '省/州',
+      'City': '城市',
+      'District': '区/县',
+      'Detailed Address': '详细地址',
+      'Short Address': '短地址',
+      'Order Payment Time': '订单支付时间',
+      'Promised Delivery Time': '承诺送达时间',
+      'Carrier': '承运商',
+      'Inventory Status': '库存状态',
+      'Production Date': '生产日期',
+      'Expiry Date': '失效日期',
+      'Inbound Date': '入库日期',
+      'Production Batch No.': '生产批次号',
+      'Production Batch': '生产批次'
+    },
+
+    // Step 1: Customer
+    customerHeading: '1. 客户（货主编码）',
+    customerSubtitle: '选择已有客户或新增客户',
+    btnNewCustomer: '新增客户',
+    customerSearchLabel: '搜索或选择客户',
+    customerSearchPlaceholder: '输入货主编码或名称（如 EG01-EG021、Fayroz）...',
+    ariaClearCustomer: '清除已选客户',
+    noCustomerMatches: '未找到匹配 “{query}” 的客户',
+    btnAddNewInline: '+ 新增客户',
+    badgeNew: '新增',
+    skuCountShort: '{count} 个 SKU',
+    customerMetaSkus: '{count} 个 SKU',
+    customerMetaSkusPlural: '{count} 个 SKU',
+    customerMetaAliases: '{count} 个别名',
+    customerMetaAliasesPlural: '{count} 个别名',
+    customerMetaIgnored: '{count} 个忽略项',
+    btnViewSkus: '查看 SKU',
+    btnHideSkus: '收起 SKU',
+    newCustomerFormTitle: '新增客户（当前会话）',
+    btnCancel: '取消',
+    newCustomerCodeLabel: '客户 / 货主编码 *',
+    newCustomerCodePlaceholder: '例如：EG01-EG099',
+    newCustomerNameLabel: '客户名称 *',
+    newCustomerNamePlaceholder: '例如：示例店铺',
+    newCustomerSkusLabel: '已知 SKU（可选 — 每行一个或用逗号分隔）',
+    newCustomerSkusHint: '未提供 SKU 列表时，系统将使用规则提取并标记为未校验。',
+    btnAddSelectCustomer: '添加并选择客户',
+    skuPanelTitle: '客户已登记 SKU',
+    skuCountRatio: '{shown} / {total} 个 SKU',
+    skuFilterPlaceholder: '筛选 SKU、名称或别名...',
+    skuAliasTag: '别名: {alias}',
+    skuEmptyNone: '尚未登记任何 SKU，将使用规则提取。',
+    skuEmptyFilter: '没有匹配的 SKU。',
+    skuIgnoredCount: '忽略名称：{count} 项',
+    skuIgnoredNone: '无忽略名称',
+    btnDownloadCustomers: '下载 customers.json',
+
+    // Step 2: Upload
+    uploadHeading: '2. 上传订单表格',
+    uploadSubtitle: '支持 J&T VIP（英文、阿拉伯语、中文）和 JMS 导出表 — 自动识别',
+    dropZonePromptPrefix: '将订单 Excel 文件拖拽到此处，或',
+    dropZoneBrowse: '点击选择文件',
+    dropZoneSubAccepts: '支持',
+    dropZoneSubAnd: '与',
+    dropZoneSubColumns: '自动匹配任意列位置',
+    ordersCountLabel: '{count} 条订单',
+    detectedBadge: '已识别：{type}',
+    sheetTypeJms: 'JMS',
+    sheetTypeVip: 'VIP（{lang}）',
+    langNameEnglish: '英文',
+    langNameArabic: '阿拉伯语',
+    langNameChinese: '中文',
+
+    // Progress & Fatal Errors
+    progressReading: '正在读取 {file}...',
+    progressValidatingCols: '正在校验必需列...',
+    progressParsing: '正在解析 {count} 条订单...',
+    progressParsedCount: '已解析 {done} / {total} 条订单...',
+    progressValidatingOut: '正在校验输出...',
+    progressDone: '完成',
+    errInitTitle: '初始化失败',
+    errInitMsg: '无法加载应用配置文件。如通过 file:// 直接打开，请通过本地 HTTP 服务或 GitHub Pages 访问。（{detail}）',
+    errInvalidFileTitle: '文件格式无效',
+    errInvalidFileMsg: '“{file}” 不是有效的 Excel 文件。请上传 J&T VIP 或 JMS 导出的 .xlsx / .xls 文件。',
+    errMissingColsTitle: '缺少必需列',
+    errMissingColsMsg: '表格必须包含运单编号、客户拣货信息和备注列。缺少：{missing}。当前表头：{found}。',
+    errEmptySheetTitle: '表格为空',
+    errEmptySheetMsg: '表格仅包含表头，没有订单数据行。',
+    errReadTitle: '无法读取工作簿',
+    errReadGeneric: '读取 Excel 文件时发生未知错误。',
+    errMissingFieldWaybill: '运单编号',
+    errMissingFieldPickup: '客户拣货信息',
+    errMissingFieldRemarks: '备注',
+    noHeadersFound: '（未找到表头）',
+
+    // KPIs & Download CTA
+    kpiOrders: '订单数',
+    kpiOrdersSub: '{ok} 正常 • {warn} 警告 • {err} 错误',
+    kpiItems: '明细行数',
+    kpiItemsSub: '共 {units} 件',
+    kpiItemsSubIgnored: '共 {units} 件 • 已忽略 {ignored} 项',
+    kpiWarnings: '警告数',
+    kpiWarningsSubUnknown: '{count} 个未知/未校验 SKU',
+    kpiWarningsSubNone: '无未知 SKU',
+    kpiErrors: '错误数',
+    kpiErrorsSubZero: '无阻塞错误',
+    kpiErrorsSubAffected: '涉及 {count} 条订单',
+    exportCardTitle: '4. 导出表格',
+    btnDownloadXlsx: '下载 .xlsx',
+    btnGeneratingXlsx: '正在生成 .xlsx...',
+    downloadHintNoRows: '没有可导出的有效明细行',
+    downloadHintBlocked: '存在 {count} 个阻塞错误（或在设置中开启仅导出有效行）',
+    downloadHintValidOnly: '将导出 {count} 条有效行（跳过报错订单）',
+    downloadHintReady: '就绪：共 {count} 行可导出',
+
+    // Unknown SKUs panel
+    unknownSkusTitle: '检测到未知或未校验的 SKU',
+    unknownSkusDesc: '表格仍可正常下载。您可复制下方 JSON 片段以添加到 data/customers.json。',
+    btnCopyJson: '复制为 JSON',
+    btnAddToSession: '添加到当前客户（本次会话）',
+    btnAddToSessionNeedCustomer: '请先选择或新增客户',
+    badgeUnknown: '未知',
+    badgeUnverified: '未校验',
+    unknownWaybills: '运单：{list}',
+    unknownMoreWaybills: '（等共 +{count} 单）',
+    unitsLabel: '{count} 件',
+
+    // Review workspace tabs, filters, tables
+    tabPreview: '明细预览',
+    tabIssues: '错误与警告',
+    tableSearchPlaceholder: '搜索运单号、SKU 或原文...',
+    filterAll: '全部状态',
+    filterOk: '仅正常',
+    filterWarning: '仅警告',
+    filterError: '仅错误',
+    btnExportCsv: '导出错误 CSV',
+    colRow: '行号',
+    colWaybill: '运单号',
+    colSku: '货品编码 (SKU)',
+    colQty: '数量',
+    colSource: '来源',
+    colStatus: '状态',
+    colOrigItemText: '原始商品文本',
+    colSeverity: '级别',
+    colReason: '原因',
+    colOrigText: '原始文本',
+    badgeOk: '正常',
+    badgeWarning: '警告',
+    badgeOrderErr: '订单错误',
+    badgeError: '错误',
+    sourcePickup: '拣货信息',
+    sourceRemarks: '备注',
+    aliasTooltip: '由别名 {alias} 自动映射',
+    emptyPreviewFilter: '没有符合当前筛选条件的明细。',
+    emptyIssuesNone: '没有发现任何错误或警告！',
+    emptyIssuesFilter: '没有符合当前筛选条件的异常记录。',
+    paginationInfo: '显示第 {start}–{end} 条，共 {total} 条明细（第 {page} / {pages} 页）',
+    btnPrev: '上一页',
+    btnNext: '下一页',
+
+    // Parser / Validator dynamic issue reasons
+    issueReasons: {
+      MISSING_WAYBILL: '缺少运单编号',
+      EMPTY_ORDER: '客户拣货信息和备注均为空，未找到商品',
+      EMPTY_ALL_IGNORED: '未找到可发货商品（所有条目均在忽略列表中）',
+      MISSING_SKU: '商品缺少 SKU 编码',
+      INVALID_QTY: '数量 “{qty}” 必须为正整数',
+      DEFAULT_QTY: '缺少数量，已默认为 1',
+      UNKNOWN_SKU: 'SKU “{sku}” 不在该客户的 SKU 列表中',
+      UNVERIFIED_SKU: 'SKU “{sku}” 未校验（当前客户无 SKU 列表）',
+      MALFORMED_JSON_FALLBACK: '拣货信息中的 JSON 格式异常或截断，已回退至文本解析',
+      DUPLICATE_WAYBILL: '表格中存在重复运单号（同时出现在第 {rows} 行）'
+    },
+
+    csvHeaders: ['级别', 'Excel 行号', '运单号', '代码', '原因', '原始文本'],
+
+    // Toasts
+    toastInvalidFile: '请上传有效的 .xlsx 或 .xls 文件',
+    toastMissingCols: '表格缺少必需列',
+    toastParsedOk: '已解析 {count} 条订单（{type}）',
+    toastReadFailed: '读取 Excel 文件失败',
+    toastSettingsReset: '已恢复仓库模板默认设置',
+    toastSettingsSaved: '设置已保存到本地存储',
+    toastSyncedFromBase: '已从基础 customers.json 重新加载客户数据',
+    toastCustomerExists: '客户 “{code}” 已存在 — 已自动选中。',
+    toastCustomerAdded: '已添加客户 {code}（{count} 个 SKU）',
+    toastCustomerUpdated: '已在本地存储中更新客户 {code}',
+    toastCustomerDeleted: '已从本地存储中删除客户 {code}',
+    toastCustomerCodeConflict: '客户编码 “{code}” 已存在',
+    toastCopiedJson: '已复制未知 SKU 的 JSON 片段',
+    toastCopyFailed: '复制失败 — 请从预览框手动复制',
+    toastAddedUnknownSkus: '已为 {code} 添加 {count} 个 SKU（本次会话有效）',
+    toastExportedCsv: '已导出异常列表 CSV',
+    toastNoCustomerTip: '提示：未选择客户 — 货主编码列将留空。',
+    toastDownloadedXlsx: '已下载 {file}（共 {count} 行明细）',
+    toastExportFailed: '导出失败：{detail}',
+    toastDownloadedCustomers: '已下载更新后的 customers.json',
+
+    footerBrand: '© J&T Express — 仓库出库单转换工具',
+    footerNote: '所有 Excel 处理均 100% 在浏览器本地完成，不会向任何服务器上传或保存订单数据。'
+  }
+};
+
+let currentLang = 'en';
+
+export function loadSavedLang(storage = globalThis.localStorage) {
+  try {
+    const saved = storage?.getItem(LANG_STORAGE_KEY);
+    if (saved && SUPPORTED_LANGS.includes(saved)) return saved;
+  } catch {
+    // Ignore
+  }
+  return 'en';
+}
+
+export function saveLang(lang, storage = globalThis.localStorage) {
+  if (!SUPPORTED_LANGS.includes(lang)) return;
+  currentLang = lang;
+  try {
+    storage?.setItem(LANG_STORAGE_KEY, lang);
+  } catch {
+    // Ignore
+  }
+}
+
+export function getLang() {
+  return currentLang;
+}
+
+export function setLang(lang, storage = globalThis.localStorage) {
+  const next = SUPPORTED_LANGS.includes(lang) ? lang : 'en';
+  saveLang(next, storage);
+  if (typeof document !== 'undefined') {
+    const dict = TRANSLATIONS[next];
+    document.documentElement.lang = next;
+    document.documentElement.dir = dict._dir;
+    document.title = dict.pageTitle;
+  }
+  return next;
+}
+
+/**
+ * Translate a key with optional {param} interpolation.
+ */
+export function t(key, params = {}) {
+  const dict = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+  let template = dict[key];
+  if (template === undefined) {
+    template = TRANSLATIONS.en[key] ?? key;
+  }
+  if (typeof template !== 'string') return String(template);
+  return template.replace(/\{(\w+)\}/g, (_, k) =>
+    params[k] !== undefined && params[k] !== null ? String(params[k]) : `{${k}}`
+  );
+}
+
+/**
+ * Translate a warehouse template column name for the Settings panel.
+ */
+export function tField(fieldName) {
+  const dict = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+  return dict.fields?.[fieldName] || fieldName;
+}
+
+/**
+ * Translate a detected sheet type object into the current UI language.
+ */
+export function tSheetType(sheetType) {
+  if (!sheetType) return '';
+  if (sheetType.system === 'JMS') {
+    return t('sheetTypeJms');
+  }
+  const langKey =
+    sheetType.language === 'Arabic'
+      ? 'langNameArabic'
+      : sheetType.language === 'Chinese'
+        ? 'langNameChinese'
+        : 'langNameEnglish';
+  return t('sheetTypeVip', { lang: t(langKey) });
+}
+
+/**
+ * Translate a parser or validator issue using its structured code + meta.
+ */
+export function tIssueReason(issue) {
+  const dict = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+  const reasons = dict.issueReasons || TRANSLATIONS.en.issueReasons;
+  const tpl = reasons[issue.code];
+  if (!tpl) return issue.reason || issue.code;
+  const meta = issue.meta || {};
+  return tpl.replace(/\{(\w+)\}/g, (_, k) => {
+    if (k === 'sku') return meta.sku ?? issue.sku ?? '';
+    if (k === 'qty') return meta.qty ?? '';
+    if (k === 'rows') return Array.isArray(meta.otherRows) ? meta.otherRows.join(', ') : (meta.rows ?? '');
+    return meta[k] ?? '';
+  });
+}
+
+/**
+ * Translate all declarative DOM nodes carrying data-i18n, data-i18n-placeholder,
+ * data-i18n-title, or data-i18n-aria attributes.
+ */
+export function applyStaticTranslations(root = document) {
+  root.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.getAttribute('data-i18n'));
+  });
+  root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder')));
+  });
+  root.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    el.setAttribute('title', t(el.getAttribute('data-i18n-title')));
+  });
+  root.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
+  });
+}

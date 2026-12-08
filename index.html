@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J&amp;T Express — Warehouse Order Converter</title>
+  <meta name="description" content="Convert J&T VIP and JMS order sheets into warehouse outbound import sheets locally in your browser." />
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="apple-touch-icon" href="./logo.png" />
+  <!-- Apply saved theme & language direction before first paint to prevent FOUC -->
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('jnt_woc_theme_v1') || 'system';
+        var isDark = theme === 'dark' || (theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (isDark) document.documentElement.classList.add('dark');
+        var lang = localStorage.getItem('jnt_woc_lang_v1') || 'en';
+        if (lang === 'ar' || lang === 'en' || lang === 'zh') {
+          document.documentElement.lang = lang;
+          document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./dist/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-5 end-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-white/60 dark:border-slate-800/80 bg-white/75 dark:bg-slate-900/80 backdrop-blur-xl shadow-sm transition-colors duration-300">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-[4rem] py-2 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Logo & Title -->
+      <div class="flex items-center gap-3">
+        <img
+          src="./logo.png"
+          alt="J&amp;T Express"
+          class="w-11 h-11 object-contain drop-shadow-sm shrink-0 transition-transform duration-200 hover:scale-105"
+        />
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-base sm:text-lg font-extrabold tracking-tight text-navy-900 dark:text-white">
+              J&amp;T <span class="text-brand-600 dark:text-brand-500">Express</span>
+            </span>
+            <span data-i18n="wmsBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-navy-900/5 dark:bg-white/10 text-navy-800 dark:text-slate-200 border border-navy-900/10 dark:border-white/10">
+              WMS Tool
+            </span>
+          </div>
+          <p data-i18n="brandSubtitle" class="text-xs text-slate-500 dark:text-slate-400 leading-tight">Warehouse Outbound Order Converter</p>
+        </div>
+      </div>
+
+      <!-- Right Controls: Language Dropdown, Theme Dropdown, Customers JSON, Settings -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Language Dropdown -->
+        <div class="relative" id="lang-dropdown">
+          <button id="btn-lang-dropdown" type="button" class="btn-secondary text-xs py-1.5 px-3" aria-haspopup="listbox" aria-expanded="false" aria-controls="lang-menu" data-i18n-aria="langLabel" aria-label="Language">
+            <svg class="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
+            </svg>
+            <span id="lang-current-label">English</span>
+            <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          <ul id="lang-menu" role="listbox" class="hidden absolute end-0 mt-1.5 w-36 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700 shadow-glass-lg z-40 animate-scale-in">
+            <li>
+              <button type="button" data-lang="en" role="option" class="w-full px-3.5 py-2 text-xs font-medium text-start flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-brand-50/80 dark:hover:bg-slate-800 transition-colors">
+                <span>English</span>
+                <svg class="lang-check hidden w-3.5 h-3.5 text-brand-600 dark:text-brand-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-lang="ar" role="option" class="w-full px-3.5 py-2 text-xs font-medium text-start flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-brand-50/80 dark:hover:bg-slate-800 transition-colors">
+                <span>العربية</span>
+                <svg class="lang-check hidden w-3.5 h-3.5 text-brand-600 dark:text-brand-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-lang="zh" role="option" class="w-full px-3.5 py-2 text-xs font-medium text-start flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-brand-50/80 dark:hover:bg-slate-800 transition-colors">
+                <span>中文</span>
+                <svg class="lang-check hidden w-3.5 h-3.5 text-brand-600 dark:text-brand-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Theme Dropdown (Light / Dark / Device) -->
+        <div class="relative" id="theme-dropdown">
+          <button id="btn-theme-dropdown" type="button" class="btn-secondary text-xs py-1.5 px-3" aria-haspopup="listbox" aria-expanded="false" aria-controls="theme-menu" data-i18n-aria="themeLabel" aria-label="Theme">
+            <span id="theme-current-icon" class="text-slate-500 dark:text-slate-300 shrink-0" aria-hidden="true"></span>
+            <span id="theme-current-label" data-i18n="themeSystem">Device</span>
+            <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          <ul id="theme-menu" role="listbox" class="hidden absolute end-0 mt-1.5 w-40 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700 shadow-glass-lg z-40 animate-scale-in">
+            <li>
+              <button type="button" data-theme="light" role="option" class="w-full px-3.5 py-2 text-xs font-medium text-start flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-brand-50/80 dark:hover:bg-slate-800 transition-colors">
+                <span class="inline-flex items-center gap-2">
+                  <svg class="w-3.5 h-3.5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+                  <span data-i18n="themeLight">Light</span>
+                </span>
+                <svg class="theme-check hidden w-3.5 h-3.5 text-brand-600 dark:text-brand-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-theme="dark" role="option" class="w-full px-3.5 py-2 text-xs font-medium text-start flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-brand-50/80 dark:hover:bg-slate-800 transition-colors">
+                <span class="inline-flex items-center gap-2">
+                  <svg class="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
+                  <span data-i18n="themeDark">Dark</span>
+                </span>
+                <svg class="theme-check hidden w-3.5 h-3.5 text-brand-600 dark:text-brand-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-theme="system" role="option" class="w-full px-3.5 py-2 text-xs font-medium text-start flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-brand-50/80 dark:hover:bg-slate-800 transition-colors">
+                <span class="inline-flex items-center gap-2">
+                  <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                  <span data-i18n="themeSystem">Device</span>
+                </span>
+                <svg class="theme-check hidden w-3.5 h-3.5 text-brand-600 dark:text-brand-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <button id="btn-download-customers-header" type="button" class="btn-secondary hidden md:inline-flex text-xs py-1.5 px-3" data-i18n-title="btnCustomersJsonTitle" title="Download customers.json with any customers or SKUs added during this session">
+          <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span data-i18n="btnCustomersJson">customers.json</span>
+          <span id="session-changes-dot" class="hidden w-2 h-2 rounded-full bg-brand-500"></span>
+        </button>
+
+        <button id="btn-toggle-settings" type="button" class="btn-secondary text-xs py-1.5 px-3" aria-haspopup="dialog" aria-controls="settings-modal">
+          <svg class="w-4 h-4 text-slate-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span data-i18n="btnSettings">Settings</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- Persistent (Non-Dismissible) Compact Customer Catalog Mismatch Strip -->
+    <div id="catalog-mismatch-banner" class="hidden rounded-xl border border-amber-300/90 dark:border-amber-600/60 border-s-4 border-s-amber-500 bg-amber-50/90 dark:bg-amber-950/60 backdrop-blur-xl shadow-sm px-3.5 py-2.5 text-amber-950 dark:text-amber-100 animate-scale-in" role="alert" aria-live="assertive">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+          <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs min-w-0">
+            <span data-i18n="catalogMismatchTitle" class="font-bold text-amber-950 dark:text-amber-100">
+              Customer data differs from customers.json — contact owner to update.
+            </span>
+            <span id="catalog-mismatch-diff" class="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-200/60 dark:bg-amber-900/60 font-mono text-[11px] font-semibold text-amber-900 dark:text-amber-200"></span>
+          </div>
+        </div>
+        <button id="btn-mismatch-download-json" type="button" class="btn-primary text-xs py-1.5 px-3 rounded-lg shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span data-i18n="btnDownloadCustomers">Download customers.json</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Workflow Stepper -->
+    <nav aria-label="Conversion progress" class="glass-card px-4 sm:px-6 py-4 animate-fade-up">
+      <ol class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4" id="workflow-stepper">
+        <li data-step="1" class="step-item flex items-center gap-3 p-2 rounded-xl transition-colors">
+          <span class="step-badge w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 bg-brand-600 text-white shadow-sm">1</span>
+          <div class="min-w-0">
+            <p data-i18n="step1Title" class="text-xs font-bold text-slate-900 dark:text-white truncate">Customer</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate" id="step1-sub">Select shipper code</p>
+          </div>
+        </li>
+        <li data-step="2" class="step-item flex items-center gap-3 p-2 rounded-xl transition-colors">
+          <span class="step-badge w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">2</span>
+          <div class="min-w-0">
+            <p data-i18n="step2Title" class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">Upload Sheet</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate" id="step2-sub">VIP or JMS .xlsx</p>
+          </div>
+        </li>
+        <li data-step="3" class="step-item flex items-center gap-3 p-2 rounded-xl transition-colors">
+          <span class="step-badge w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">3</span>
+          <div class="min-w-0">
+            <p data-i18n="step3Title" class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">Review</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate" id="step3-sub">Verify SKUs &amp; errors</p>
+          </div>
+        </li>
+        <li data-step="4" class="step-item flex items-center gap-3 p-2 rounded-xl transition-colors">
+          <span class="step-badge w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">4</span>
+          <div class="min-w-0">
+            <p data-i18n="step4Title" class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">Download</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate" id="step4-sub">Export warehouse .xlsx</p>
+          </div>
+        </li>
+      </ol>
+    </nav>
+
+    <!-- Top Two-Column Input Workspace: Customer & Upload -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Step 1: Customer & SKU Selector (5 cols) -->
+      <section class="lg:col-span-5 glass-card p-5 sm:p-6 space-y-4 animate-fade-up" style="animation-delay: 40ms" aria-labelledby="heading-customer">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 id="heading-customer" data-i18n="customerHeading" class="text-base font-bold text-navy-900 dark:text-white">1. Customer (Shipper Code)</h2>
+            <p data-i18n="customerSubtitle" class="text-xs text-slate-500 dark:text-slate-400">Pick an existing customer or add a new one</p>
+          </div>
+          <button id="btn-toggle-new-customer" type="button" class="btn-ghost text-brand-700 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 hover:text-brand-800 dark:hover:text-brand-300">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span data-i18n="btnNewCustomer">New Customer</span>
+          </button>
+        </div>
+
+        <!-- Searchable Customer Combobox -->
+        <div class="relative" id="customer-combobox">
+          <label for="customer-search-input" data-i18n="customerSearchLabel" class="field-label">Search or select customer</label>
+          <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              id="customer-search-input"
+              type="text"
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="customer-dropdown-list"
+              data-i18n-placeholder="customerSearchPlaceholder"
+              placeholder="Type customer code or name (e.g. EG01-EG021, Fayroz)..."
+              class="field-input ps-10 pe-9"
+            />
+            <button id="btn-clear-customer" type="button" class="hidden absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md" data-i18n-aria="ariaClearCustomer" aria-label="Clear selected customer">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <ul id="customer-dropdown-list" role="listbox" class="hidden absolute start-0 end-0 mt-1.5 max-h-60 overflow-y-auto custom-scrollbar bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700 rounded-xl shadow-glass-lg z-30 py-1.5"></ul>
+        </div>
+
+        <!-- Active Customer Pill -->
+        <div id="selected-customer-card" class="hidden rounded-xl bg-gradient-to-r from-navy-900 to-navy-800 dark:from-slate-800 dark:to-slate-950 border border-transparent dark:border-slate-700/80 text-white p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-white/15 text-white" id="active-customer-code"></span>
+                <span class="text-sm font-semibold truncate" id="active-customer-name"></span>
+              </div>
+              <p class="text-[11px] text-slate-300 mt-1" id="active-customer-meta"></p>
+            </div>
+            <button id="btn-toggle-sku-panel" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors" aria-expanded="false" aria-controls="sku-reference-panel">
+              View SKUs
+            </button>
+          </div>
+          <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+            <button id="btn-edit-customer" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-medium text-white transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+              <span data-i18n="btnEditCustomer">Edit</span>
+            </button>
+            <button id="btn-delete-customer" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 text-[11px] font-medium text-rose-100 transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              <span data-i18n="btnDeleteCustomer">Delete</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- New Customer Inline Form -->
+        <form id="new-customer-form" class="hidden rounded-xl bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 p-4 space-y-3 animate-scale-in">
+          <div class="flex items-center justify-between">
+            <h3 data-i18n="newCustomerFormTitle" class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Add New Customer (Session)</h3>
+            <button type="button" id="btn-cancel-new-customer" data-i18n="btnCancel" class="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white">Cancel</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="new-customer-code" data-i18n="newCustomerCodeLabel" class="field-label">Customer / Shipper Code *</label>
+              <input id="new-customer-code" type="text" required data-i18n-placeholder="newCustomerCodePlaceholder" placeholder="e.g. EG01-EG099" class="field-input font-mono text-xs" />
+            </div>
+            <div>
+              <label for="new-customer-name" data-i18n="newCustomerNameLabel" class="field-label">Customer Name *</label>
+              <input id="new-customer-name" type="text" required data-i18n-placeholder="newCustomerNamePlaceholder" placeholder="e.g. Acme Store" class="field-input text-xs" />
+            </div>
+          </div>
+          <div>
+            <label for="new-customer-skus" data-i18n="newCustomerSkusLabel" class="field-label">Known SKUs (optional — one per line or comma-separated)</label>
+            <textarea id="new-customer-skus" rows="3" placeholder="SKU-100&#10;SKU-200&#10;SKU-300" class="field-input font-mono text-xs" dir="ltr"></textarea>
+            <p data-i18n="newCustomerSkusHint" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Without SKUs, the parser uses pattern extraction and flags SKUs as unverified.</p>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="submit" data-i18n="btnAddSelectCustomer" class="btn-primary text-xs py-2 px-4">Add &amp; Select Customer</button>
+          </div>
+        </form>
+
+        <!-- Searchable SKU Reference Panel -->
+        <div id="sku-reference-panel" class="hidden rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white/70 dark:bg-slate-800/60 p-3.5 space-y-2.5 animate-scale-in">
+          <div class="flex items-center justify-between gap-2">
+            <span data-i18n="skuPanelTitle" class="text-xs font-bold text-slate-700 dark:text-slate-200">Registered Customer SKUs</span>
+            <span id="sku-count-badge" class="badge-info">0 SKUs</span>
+          </div>
+          <input id="sku-filter-input" type="text" data-i18n-placeholder="skuFilterPlaceholder" placeholder="Filter SKUs, labels, or aliases..." class="field-input text-xs py-1.5" />
+          <div id="sku-list-container" class="max-h-52 overflow-y-auto custom-scrollbar divide-y divide-slate-100 dark:divide-slate-700/60 text-xs"></div>
+          <div class="pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-2">
+            <span id="sku-ignored-note" class="text-[11px] text-slate-500 dark:text-slate-400 truncate"></span>
+            <button id="btn-download-customers-inline" type="button" data-i18n="btnDownloadCustomers" class="btn-ghost text-brand-700 dark:text-brand-400 shrink-0">
+              Download customers.json
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2: Upload Orders Sheet (7 cols) -->
+      <section class="lg:col-span-7 glass-card p-5 sm:p-6 space-y-4 animate-fade-up" style="animation-delay: 90ms" aria-labelledby="heading-upload">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="heading-upload" data-i18n="uploadHeading" class="text-base font-bold text-navy-900 dark:text-white">2. Upload Orders Sheet</h2>
+            <p data-i18n="uploadSubtitle" class="text-xs text-slate-500 dark:text-slate-400">Supports J&amp;T VIP (English, Arabic, Chinese) &amp; JMS exports — auto-detected</p>
+          </div>
+          <div id="detected-sheet-badge" class="hidden items-center gap-1.5"></div>
+        </div>
+
+        <!-- Drag & Drop Zone -->
+        <div
+          id="drop-zone"
+          tabindex="0"
+          role="button"
+          class="group relative rounded-2xl border-2 border-dashed border-slate-300/90 dark:border-slate-600/80 bg-white/60 dark:bg-slate-800/45 hover:bg-white/90 dark:hover:bg-slate-800/75 hover:border-brand-400 dark:hover:border-brand-500 p-7 sm:p-9 text-center cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+        >
+          <input id="file-input" type="file" accept=".xlsx,.xls" class="sr-only" />
+
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-50 to-rose-100 dark:from-brand-950/70 dark:to-rose-950/50 border border-brand-200/70 dark:border-brand-800/60 flex items-center justify-center text-brand-600 dark:text-brand-400 mb-3.5 group-hover:scale-105 transition-transform">
+            <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+          </div>
+
+          <p class="text-sm font-bold text-slate-800 dark:text-slate-100">
+            <span data-i18n="dropZonePromptPrefix">Drag &amp; drop your orders Excel file here, or</span>
+            <span data-i18n="dropZoneBrowse" class="text-brand-600 dark:text-brand-400 underline decoration-brand-300 dark:decoration-brand-700 underline-offset-2">browse</span>
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+            <span data-i18n="dropZoneSubAccepts">Accepts</span>
+            <code class="font-mono text-[11px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">.xlsx</code>
+            <span data-i18n="dropZoneSubAnd">and</span>
+            <code class="font-mono text-[11px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">.xls</code>
+            &bull;
+            <span data-i18n="dropZoneSubColumns">Columns matched in any position</span>
+          </p>
+
+          <!-- File Info Strip (shown after upload) -->
+          <div id="uploaded-file-bar" class="hidden mt-4 inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200">
+            <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span id="uploaded-file-name" class="font-semibold truncate max-w-[220px] sm:max-w-xs" dir="ltr"></span>
+            <span id="uploaded-file-meta" class="text-slate-500 dark:text-slate-400"></span>
+          </div>
+        </div>
+
+        <!-- Parsing Progress Bar -->
+        <div id="parse-progress-wrap" class="hidden space-y-1.5">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-300">
+            <span id="parse-progress-label"></span>
+            <span id="parse-progress-pct" class="font-mono">0%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-200/80 dark:bg-slate-700/80 overflow-hidden">
+            <div id="parse-progress-bar" class="h-full rounded-full progress-shimmer transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Fatal File/Header Error Banner -->
+        <div id="fatal-error-banner" class="hidden rounded-xl bg-rose-50/95 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/70 p-4 text-rose-900 dark:text-rose-100 animate-scale-in" role="alert">
+          <div class="flex items-start gap-3">
+            <svg class="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <div class="space-y-1 text-xs min-w-0">
+              <p class="font-bold text-sm text-rose-800 dark:text-rose-200" id="fatal-error-title"></p>
+              <p id="fatal-error-message" class="leading-relaxed break-words"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Results Section (Hidden until a valid sheet is parsed) -->
+    <div id="results-section" class="hidden space-y-6 animate-fade-up">
+
+      <!-- KPI Summary Cards + Download CTA -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="glass-card-hover p-4">
+          <p data-i18n="kpiOrders" class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Orders</p>
+          <p class="text-2xl sm:text-3xl font-extrabold text-navy-900 dark:text-white mt-1 tabular-nums" id="kpi-orders">0</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1" id="kpi-orders-sub"></p>
+        </div>
+        <div class="glass-card-hover p-4">
+          <p data-i18n="kpiItems" class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Item Rows</p>
+          <p class="text-2xl sm:text-3xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums" id="kpi-items">0</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1" id="kpi-items-sub"></p>
+        </div>
+        <div class="glass-card-hover p-4">
+          <p data-i18n="kpiWarnings" class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Warnings</p>
+          <p class="text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400 mt-1 tabular-nums" id="kpi-warnings">0</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1" id="kpi-warnings-sub"></p>
+        </div>
+        <div class="glass-card-hover p-4">
+          <p data-i18n="kpiErrors" class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Errors</p>
+          <p class="text-2xl sm:text-3xl font-extrabold text-rose-600 dark:text-rose-400 mt-1 tabular-nums" id="kpi-errors">0</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1" id="kpi-errors-sub"></p>
+        </div>
+
+        <!-- Primary Download Card -->
+        <div class="col-span-2 lg:col-span-1 glass-card p-4 flex flex-col justify-between bg-gradient-to-br from-white/85 to-brand-50/60 dark:from-slate-900/85 dark:to-brand-950/35 border-brand-200/60 dark:border-brand-800/50">
+          <div>
+            <p data-i18n="exportCardTitle" class="text-xs font-bold text-navy-900 dark:text-white">4. Export Sheet</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5" id="download-status-hint"></p>
+          </div>
+          <button id="btn-download-xlsx" type="button" class="btn-primary w-full mt-3 py-2.5">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span id="btn-download-xlsx-label" data-i18n="btnDownloadXlsx">Download .xlsx</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Unknown SKUs Alert Panel -->
+      <section id="unknown-skus-section" class="hidden glass-card border-amber-200/90 dark:border-amber-700/60 bg-amber-50/55 dark:bg-amber-950/25 p-5 space-y-3.5 animate-scale-in" aria-labelledby="heading-unknown-skus">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-start gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            </span>
+            <div>
+              <h3 id="heading-unknown-skus" data-i18n="unknownSkusTitle" class="text-sm font-bold text-amber-950 dark:text-amber-200">Unknown or Unverified SKUs Detected</h3>
+              <p data-i18n="unknownSkusDesc" class="text-xs text-amber-800/90 dark:text-amber-300/80">The sheet can still be downloaded. Copy the JSON snippet below to add these SKUs to data/customers.json.</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-copy-unknown-json" type="button" class="btn-secondary text-xs py-1.5 px-3 border-amber-300/80 dark:border-amber-700/80 text-amber-900 dark:text-amber-200">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span data-i18n="btnCopyJson">Copy as JSON</span>
+            </button>
+            <button id="btn-add-unknown-session" type="button" data-i18n="btnAddToSession" class="btn-secondary text-xs py-1.5 px-3 border-amber-300/80 dark:border-amber-700/80 text-amber-900 dark:text-amber-200">
+              Add to Customer (Session)
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div id="unknown-skus-list" class="lg:col-span-7 max-h-48 overflow-y-auto custom-scrollbar space-y-1.5 pe-1"></div>
+          <div class="lg:col-span-5">
+            <pre id="unknown-skus-json-preview" dir="ltr" class="max-h-48 overflow-auto custom-scrollbar rounded-xl bg-navy-900 dark:bg-slate-950 border border-transparent dark:border-slate-800 text-slate-100 p-3 text-[11px] font-mono leading-relaxed text-left"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabbed Review Workspace -->
+      <section class="glass-card overflow-hidden" aria-label="Order review workspace">
+        <!-- Tab Bar & Filters -->
+        <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 bg-white/50 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5" role="tablist">
+            <button id="tab-preview" role="tab" aria-selected="true" aria-controls="panel-preview" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-navy-900 dark:bg-brand-600 text-white shadow-sm transition-all">
+              <span data-i18n="tabPreview">Preview Items</span>
+              <span id="tab-preview-count" class="ms-1 opacity-80">0</span>
+            </button>
+            <button id="tab-issues" role="tab" aria-selected="false" aria-controls="panel-issues" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-all">
+              <span data-i18n="tabIssues">Errors &amp; Warnings</span>
+              <span id="tab-issues-count" class="ms-1 opacity-80">0</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="relative">
+              <svg class="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input id="table-search-input" type="search" data-i18n-placeholder="tableSearchPlaceholder" placeholder="Search waybill, SKU, text..." class="field-input ps-8 py-1.5 text-xs w-52 sm:w-64" />
+            </div>
+
+            <select id="status-filter-select" class="field-input py-1.5 text-xs w-auto">
+              <option value="ALL" data-i18n="filterAll">All statuses</option>
+              <option value="OK" data-i18n="filterOk">OK only</option>
+              <option value="WARNING" data-i18n="filterWarning">Warnings only</option>
+              <option value="ERROR" data-i18n="filterError">Errors only</option>
+            </select>
+
+            <button id="btn-export-errors-csv" type="button" class="btn-secondary text-xs py-1.5 px-3 hidden">
+              <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <span data-i18n="btnExportCsv">Export Errors CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Preview Table Panel -->
+        <div id="panel-preview" role="tabpanel" aria-labelledby="tab-preview">
+          <div class="max-h-[480px] overflow-auto custom-scrollbar">
+            <table class="w-full text-start border-collapse text-xs">
+              <thead class="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-md text-slate-600 dark:text-slate-300 uppercase tracking-wider text-[11px] border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th data-i18n="colRow" class="py-3 px-4 font-bold w-16 text-start">Row</th>
+                  <th data-i18n="colWaybill" class="py-3 px-4 font-bold text-start">Waybill</th>
+                  <th data-i18n="colSku" class="py-3 px-4 font-bold text-start">Goods Code (SKU)</th>
+                  <th data-i18n="colQty" class="py-3 px-4 font-bold w-20 text-end">Qty</th>
+                  <th data-i18n="colSource" class="py-3 px-4 font-bold w-28 text-start">Source</th>
+                  <th data-i18n="colStatus" class="py-3 px-4 font-bold w-28 text-start">Status</th>
+                  <th data-i18n="colOrigItemText" class="py-3 px-4 font-bold text-start">Original Item Text</th>
+                </tr>
+              </thead>
+              <tbody id="preview-tbody" class="divide-y divide-slate-100 dark:divide-slate-800 bg-white/40 dark:bg-slate-900/30"></tbody>
+            </table>
+          </div>
+          <div id="preview-pagination" class="hidden px-5 py-3 border-t border-slate-200/70 dark:border-slate-700/70 bg-white/50 dark:bg-slate-900/50 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+            <span id="preview-page-info"></span>
+            <div class="flex items-center gap-2">
+              <button id="btn-prev-page" type="button" data-i18n="btnPrev" class="btn-secondary text-xs py-1 px-2.5">Previous</button>
+              <button id="btn-next-page" type="button" data-i18n="btnNext" class="btn-secondary text-xs py-1 px-2.5">Next</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Issues (Errors & Warnings) Panel -->
+        <div id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" class="hidden">
+          <div class="max-h-[480px] overflow-auto custom-scrollbar">
+            <table class="w-full text-start border-collapse text-xs">
+              <thead class="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-md text-slate-600 dark:text-slate-300 uppercase tracking-wider text-[11px] border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th data-i18n="colSeverity" class="py-3 px-4 font-bold w-24 text-start">Severity</th>
+                  <th data-i18n="colRow" class="py-3 px-4 font-bold w-16 text-start">Row</th>
+                  <th data-i18n="colWaybill" class="py-3 px-4 font-bold w-40 text-start">Waybill</th>
+                  <th data-i18n="colReason" class="py-3 px-4 font-bold text-start">Reason</th>
+                  <th data-i18n="colOrigText" class="py-3 px-4 font-bold text-start">Original Text</th>
+                </tr>
+              </thead>
+              <tbody id="issues-tbody" class="divide-y divide-slate-100 dark:divide-slate-800 bg-white/40 dark:bg-slate-900/30"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Settings Modal Popup -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div id="settings-modal-backdrop" class="fixed inset-0 bg-slate-950/55 dark:bg-black/70 backdrop-blur-sm"></div>
+    <div class="relative z-10 w-full max-w-5xl max-h-[90vh] flex flex-col glass-card bg-white/95 dark:bg-slate-900/95 shadow-glass-lg overflow-hidden animate-scale-in">
+      <!-- Modal Header -->
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h2 id="settings-modal-title" class="text-base font-bold text-navy-900 dark:text-white flex items-center gap-2">
+            <span data-i18n="settingsTitle">Template &amp; Export Settings</span>
+            <span data-i18n="settingsSavedBadge" class="badge-info">Saved locally</span>
+          </h2>
+          <p data-i18n="settingsSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">All defaults from the warehouse template are pre-filled. Adjust only when needed.</p>
+        </div>
+        <button id="btn-close-settings" type="button" class="btn-ghost p-2" data-i18n-aria="ariaCloseSettings" aria-label="Close settings">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Scrollable Body -->
+      <div class="p-5 sm:p-6 overflow-y-auto custom-scrollbar space-y-6">
+        <!-- Behavior Toggles -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/75 border border-slate-200/80 dark:border-slate-700/80 cursor-pointer hover:bg-white dark:hover:bg-slate-800 transition-colors">
+            <input id="toggle-merge-duplicates" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-brand-600 focus:ring-brand-500" />
+            <div>
+              <span data-i18n="toggleMergeTitle" class="block text-sm font-semibold text-slate-800 dark:text-slate-100">Merge duplicate SKUs within the same waybill</span>
+              <span data-i18n="toggleMergeDesc" class="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">Combines repeated SKU rows inside a single waybill by summing quantities (default: off).</span>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/75 border border-slate-200/80 dark:border-slate-700/80 cursor-pointer hover:bg-white dark:hover:bg-slate-800 transition-colors">
+            <input id="toggle-allow-valid-only" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-brand-600 focus:ring-brand-500" />
+            <div>
+              <span data-i18n="toggleValidOnlyTitle" class="block text-sm font-semibold text-slate-800 dark:text-slate-100">Allow downloading valid rows when errors exist</span>
+              <span data-i18n="toggleValidOnlyDesc" class="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">When off (default), blocking errors disable the Download button until fixed.</span>
+            </div>
+          </label>
+        </div>
+
+        <!-- Template Default Fields Grid -->
+        <div id="settings-fields-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 sm:px-6 py-3.5 border-t border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-950/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <button id="btn-reset-settings" type="button" data-i18n="btnResetDefaults" class="btn-secondary text-xs py-2 px-3.5">
+          Reset to Defaults
+        </button>
+        <button id="btn-save-settings" type="button" data-i18n="btnSaveSettings" class="btn-primary text-xs py-2 px-5">
+          Save &amp; Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Customer Modal Popup -->
+  <div id="edit-customer-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="edit-customer-modal-title">
+    <div id="edit-customer-backdrop" class="fixed inset-0 bg-slate-950/55 dark:bg-black/70 backdrop-blur-sm"></div>
+    <form id="edit-customer-form" class="relative z-10 w-full max-w-3xl max-h-[90vh] flex flex-col glass-card bg-white/95 dark:bg-slate-900/95 shadow-glass-lg overflow-hidden animate-scale-in">
+      <!-- Header -->
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3 shrink-0">
+        <h2 id="edit-customer-modal-title" data-i18n="editCustomerModalTitle" class="text-base font-bold text-navy-900 dark:text-white">Edit Customer</h2>
+        <button id="btn-close-edit-customer" type="button" class="btn-ghost p-2" data-i18n-aria="btnCancel" aria-label="Cancel">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Body -->
+      <div class="p-5 sm:p-6 overflow-y-auto custom-scrollbar space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="edit-customer-code" data-i18n="newCustomerCodeLabel" class="field-label">Customer / Shipper Code *</label>
+            <input id="edit-customer-code" type="text" required class="field-input font-mono text-xs" dir="ltr" />
+          </div>
+          <div>
+            <label for="edit-customer-name" data-i18n="newCustomerNameLabel" class="field-label">Customer Name *</label>
+            <input id="edit-customer-name" type="text" required class="field-input text-xs" />
+          </div>
+        </div>
+
+        <!-- Editable SKU Rows -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span data-i18n="editCustomerSkusLabel" class="field-label mb-0">Customer SKUs</span>
+            <button id="btn-add-sku-row" type="button" data-i18n="btnAddSkuRow" class="btn-secondary text-xs py-1 px-2.5">+ Add SKU</button>
+          </div>
+          <div class="grid grid-cols-12 gap-2 px-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <span data-i18n="skuColCode" class="col-span-3">SKU Code</span>
+            <span data-i18n="skuColLabel" class="col-span-4">Label (optional)</span>
+            <span data-i18n="skuColAliases" class="col-span-4">Aliases (comma-separated)</span>
+            <span class="col-span-1"></span>
+          </div>
+          <div id="edit-sku-rows-container" class="space-y-2 max-h-60 overflow-y-auto custom-scrollbar pe-1"></div>
+        </div>
+
+        <!-- Ignored Names -->
+        <div>
+          <label for="edit-customer-ignored" data-i18n="editCustomerIgnoredLabel" class="field-label">Ignored Names (one per line — digital services with empty SKU)</label>
+          <textarea id="edit-customer-ignored" rows="2" class="field-input text-xs" dir="auto"></textarea>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="px-5 sm:px-6 py-3.5 border-t border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-end gap-2 shrink-0">
+        <button id="btn-cancel-edit-customer" type="button" data-i18n="btnCancel" class="btn-secondary text-xs py-2 px-4">Cancel</button>
+        <button type="submit" data-i18n="btnSaveCustomer" class="btn-primary text-xs py-2 px-5">Save Customer</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Vendored local libraries (no CDN) -->
+  <script src="./vendor/exceljs.min.js"></script>
+  <script src="./vendor/xlsx.full.min.js"></script>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

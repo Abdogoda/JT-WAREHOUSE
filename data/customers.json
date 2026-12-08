@@ -1,0 +1,63 @@
+{
+  "customers": [
+    {
+      "code": "EG01-EG021",
+      "name": "Fayroz",
+      "skus": [
+        {
+          "sku": "Tb-6000",
+          "label": "6000 Sentences Book (كتاب أهم 6000 جملة في اللغة الانجليزية)",
+          "aliases": []
+        },
+        {
+          "sku": "Tb-1000",
+          "label": "1000 Words Book (كتاب اهم الف كلمة)",
+          "aliases": []
+        },
+        {
+          "sku": "Tb-Accent",
+          "label": "Accent Kit (بوكس الطلاقة)",
+          "aliases": [
+            "Tb-Accentbox"
+          ]
+        },
+        {
+          "sku": "Tb-Accentboxcover",
+          "label": "Accent Kit Box Cover",
+          "aliases": []
+        },
+        {
+          "sku": "Tb-GR",
+          "label": "Grammar Book",
+          "aliases": []
+        },
+        {
+          "sku": "Tb-interview",
+          "label": "Interview Book",
+          "aliases": []
+        },
+        {
+          "sku": "Tb-booklet",
+          "label": "Booklet",
+          "aliases": []
+        },
+        {
+          "sku": "B6-Boxcover",
+          "label": "B6 Box Cover",
+          "aliases": []
+        },
+        {
+          "sku": "B6-box",
+          "label": "B6 Box",
+          "aliases": []
+        }
+      ],
+      "ignoredNames": [
+        "تقييم النطق بالذكاء الاصطناعي"
+      ],
+      "nameToSku": {
+        "Accent Kit": "Tb-Accent"
+      }
+    }
+  ]
+}
