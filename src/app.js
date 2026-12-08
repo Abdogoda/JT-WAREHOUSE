@@ -1,8 +1,8 @@
 /**
  * Main application controller for the J&T Express Warehouse Order Converter.
- * Wires multilingual i18n (EN/AR/ZH), Dark/Light/Device theme, localStorage-backed
- * customer catalog (with base customers.json mismatch warning), Settings popup modal,
- * file ingestion, chunked parsing, validation, preview/error tables, and ExcelJS export.
+ * Wires the J&T Express hero/results layout, multilingual i18n (AR/EN/ZH),
+ * Light/Dark/Device theme, localStorage-backed customer CRUD & mismatch strip,
+ * Settings popup modal, chunked parsing, validation, and ExcelJS template export.
  */
 
 import { detectHeaders, detectSheetType, extractOrdersFromRows, readOrderSheet } from './headers.js';
@@ -48,11 +48,11 @@ import {
   escapeHtml,
   renderSettingsForm,
   showToast,
-  triggerFileDownload,
-  updateStepper
+  triggerFileDownload
 } from './ui.js';
 
 const PAGE_SIZE = 100;
+const PREVIEW_COMPACT_LIMIT = 10;
 
 const state = {
   headersConfig: null,
@@ -71,7 +71,7 @@ const state = {
   sheetType: null,
   rawOrders: [],
 
-  // Fatal error descriptor (stored structurally so switching languages re-translates it)
+  // Fatal error descriptor (re-translatable across language switches)
   fatalError: null,
 
   // Parsed & validated results
@@ -79,7 +79,8 @@ const state = {
   validation: null,
 
   // UI view state
-  activeTab: 'preview',
+  showAllItems: false,
+  issuesFilter: 'ALL', // 'ALL' | 'ERROR' | 'WARNING'
   searchQuery: '',
   statusFilter: 'ALL',
   previewPage: 1,
@@ -92,10 +93,10 @@ function getSelectedCustomer() {
   return state.catalog.customers.find((c) => c.code.toLowerCase() === lower) || null;
 }
 
-/**
- * Recompute localStorage catalog vs base data/customers.json diff and update
- * the persistent mismatch warning banner and indicator dot.
- */
+/* ============================================================
+   Catalog Mismatch Strip (localStorage vs base customers.json)
+   ============================================================ */
+
 function syncCatalogMismatchStatus() {
   if (!state.baseCustomers) return;
   state.catalogDiff = compareCustomerCatalogs(state.baseCustomers, state.catalog);
@@ -116,23 +117,14 @@ function renderCatalogMismatchBanner() {
     return;
   }
 
-  // Never hidden when localStorage does not match base customers.json
   banner.classList.remove('hidden');
   if (dot) dot.classList.remove('hidden');
 
   const parts = [];
-  if (diff.added.length > 0) {
-    parts.push(t('catalogMismatchDiffAdded', { list: diff.added.join(', ') }));
-  }
-  if (diff.modified.length > 0) {
-    parts.push(t('catalogMismatchDiffModified', { list: diff.modified.join(', ') }));
-  }
-  if (diff.deleted.length > 0) {
-    parts.push(t('catalogMismatchDiffDeleted', { list: diff.deleted.join(', ') }));
-  }
-  if (diffEl) {
-    diffEl.textContent = parts.join('  •  ');
-  }
+  if (diff.added.length > 0) parts.push(t('catalogMismatchDiffAdded', { list: diff.added.join(', ') }));
+  if (diff.modified.length > 0) parts.push(t('catalogMismatchDiffModified', { list: diff.modified.join(', ') }));
+  if (diff.deleted.length > 0) parts.push(t('catalogMismatchDiffDeleted', { list: diff.deleted.join(', ') }));
+  if (diffEl) diffEl.textContent = parts.join('  •  ');
 }
 
 /* ============================================================
@@ -140,16 +132,14 @@ function renderCatalogMismatchBanner() {
    ============================================================ */
 
 const THEME_ICONS = {
-  light: '<svg class="w-4 h-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>',
-  dark: '<svg class="w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>',
-  system: '<svg class="w-4 h-4 text-slate-500 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>'
+  light: '<svg class="w-3.5 h-3.5 text-amber-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>',
+  dark: '<svg class="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>',
+  system: '<svg class="w-3.5 h-3.5 text-white/90" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>'
 };
 
 function closeHeaderMenus() {
-  const langMenu = document.getElementById('lang-menu');
-  const themeMenu = document.getElementById('theme-menu');
-  if (langMenu) langMenu.classList.add('hidden');
-  if (themeMenu) themeMenu.classList.add('hidden');
+  document.getElementById('lang-menu')?.classList.add('hidden');
+  document.getElementById('theme-menu')?.classList.add('hidden');
   document.getElementById('btn-lang-dropdown')?.setAttribute('aria-expanded', 'false');
   document.getElementById('btn-theme-dropdown')?.setAttribute('aria-expanded', 'false');
 }
@@ -157,7 +147,7 @@ function closeHeaderMenus() {
 function syncLanguageControls() {
   const active = getLang();
   const labelEl = document.getElementById('lang-current-label');
-  if (labelEl) labelEl.textContent = TRANSLATIONS[active]?._name || 'English';
+  if (labelEl) labelEl.textContent = TRANSLATIONS[active]?._name || 'العربية';
 
   document.querySelectorAll('#lang-menu [data-lang]').forEach((btn) => {
     const isSelected = btn.dataset.lang === active;
@@ -173,7 +163,7 @@ function syncThemeControls() {
   const labelEl = document.getElementById('theme-current-label');
   const key = active === 'light' ? 'themeLight' : active === 'dark' ? 'themeDark' : 'themeSystem';
 
-  if (iconEl) iconEl.innerHTML = THEME_ICONS[active] || THEME_ICONS.system;
+  if (iconEl) iconEl.innerHTML = THEME_ICONS[active] || THEME_ICONS.light;
   if (labelEl) {
     labelEl.setAttribute('data-i18n', key);
     labelEl.textContent = t(key);
@@ -187,9 +177,6 @@ function syncThemeControls() {
   });
 }
 
-/**
- * Re-render every visible string in the active language without losing uploaded data.
- */
 function renderAllForLanguage() {
   applyStaticTranslations(document);
   syncLanguageControls();
@@ -199,17 +186,14 @@ function renderAllForLanguage() {
   }
   renderCatalogMismatchBanner();
   syncCustomerUi();
-  renderDetectedBadgeAndFileMeta();
   renderFatalErrorBanner();
   if (state.validation) {
     renderResults();
   }
-  setActiveTab(state.activeTab);
-  syncStepper();
 }
 
 /* ============================================================
-   Modal Helpers (Settings Popup & Edit Customer Popup)
+   Modal Helpers
    ============================================================ */
 
 function openModal(modalId) {
@@ -264,7 +248,6 @@ async function init() {
       state.templateBuffer = await xlsxRes.arrayBuffer();
     }
 
-    // Load active customer catalog from localStorage (seeding from base customers.json on first run)
     state.catalog = loadOrSeedCatalog(state.baseCustomers);
     syncCatalogMismatchStatus();
 
@@ -327,28 +310,6 @@ function renderFatalErrorBanner() {
   banner.classList.remove('hidden');
 }
 
-function syncStepper() {
-  const customer = getSelectedCustomer();
-  const hasResults = Boolean(state.validation);
-  const hasBlockingErrors = (state.validation?.summary?.errorCount || 0) > 0;
-  const exportableCount = state.settings?.allowDownloadWithErrors
-    ? (state.validation?.summary?.validItems || 0)
-    : (state.validation?.summary?.totalItems || 0);
-  const canDownload =
-    hasResults &&
-    exportableCount > 0 &&
-    (!hasBlockingErrors || Boolean(state.settings?.allowDownloadWithErrors));
-
-  updateStepper({
-    hasCustomer: Boolean(customer),
-    hasFile: Boolean(state.fileName),
-    hasResults,
-    canDownload,
-    customerLabel: customer ? `${customer.code} (${customer.name})` : '',
-    fileLabel: state.sheetType ? tSheetType(state.sheetType) : state.fileName
-  });
-}
-
 /* ============================================================
    Customer Combobox, Edit Modal, Delete & SKU Reference Panel
    ============================================================ */
@@ -357,9 +318,7 @@ function filterCustomers(query) {
   const q = (query || '').trim().toLowerCase();
   if (!q) return state.catalog.customers;
   return state.catalog.customers.filter(
-    (c) =>
-      c.code.toLowerCase().includes(q) ||
-      (c.name || '').toLowerCase().includes(q)
+    (c) => c.code.toLowerCase().includes(q) || (c.name || '').toLowerCase().includes(q)
   );
 }
 
@@ -398,7 +357,7 @@ function renderCustomerDropdown(query = '') {
       li.innerHTML = `
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <span class="font-mono font-bold text-navy-900 dark:text-white">${escapeHtml(customer.code)}</span>
+            <span class="font-mono font-bold text-navy-900 dark:text-white" dir="ltr">${escapeHtml(customer.code)}</span>
             <span class="text-slate-700 dark:text-slate-300 font-medium truncate">${escapeHtml(customer.name)}</span>
             ${isLocalOnly ? `<span class="badge-info text-[10px] py-0 px-1.5">${escapeHtml(t('badgeNew'))}</span>` : ''}
           </div>
@@ -427,7 +386,6 @@ async function selectCustomer(code) {
   saveSelectedCustomerCode(code);
   closeCustomerDropdown();
   syncCustomerUi();
-  syncStepper();
 
   if (state.rawOrders.length > 0) {
     await runParsingPipeline();
@@ -588,31 +546,6 @@ function syncSettingsUi() {
    File Upload & Parsing Pipeline
    ============================================================ */
 
-function renderDetectedBadgeAndFileMeta() {
-  const fileBar = document.getElementById('uploaded-file-bar');
-  const badgeEl = document.getElementById('detected-sheet-badge');
-
-  if (state.fileName && state.rawOrders.length > 0) {
-    document.getElementById('uploaded-file-name').textContent = state.fileName;
-    document.getElementById('uploaded-file-meta').textContent = t('ordersCountLabel', {
-      count: state.rawOrders.length.toLocaleString()
-    });
-    fileBar.classList.remove('hidden');
-  }
-
-  if (state.sheetType) {
-    const label = tSheetType(state.sheetType);
-    badgeEl.innerHTML = `
-      <span class="badge-info">
-        <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-        ${escapeHtml(t('detectedBadge', { type: label }))}
-      </span>
-    `;
-    badgeEl.classList.remove('hidden');
-    badgeEl.classList.add('flex');
-  }
-}
-
 async function handleFileUpload(file) {
   if (!file) return;
   clearFatalError();
@@ -653,25 +586,21 @@ async function handleFileUpload(file) {
         foundHeaders: headerRes.foundHeaders
       });
       showToast(t('toastMissingCols'), 'error');
-      syncStepper();
       return;
     }
 
     const orders = extractOrdersFromRows(rawRows, headerRes.columns);
     if (orders.length === 0) {
       hideProgress();
-      setFatalError({
-        titleKey: 'errEmptySheetTitle',
-        msgKey: 'errEmptySheetMsg'
-      });
+      setFatalError({ titleKey: 'errEmptySheetTitle', msgKey: 'errEmptySheetMsg' });
       return;
     }
 
     state.sheetName = sheetName;
     state.rawOrders = orders;
     state.sheetType = detectSheetType(headerRes, orders);
-
-    renderDetectedBadgeAndFileMeta();
+    state.showAllItems = false;
+    state.issuesFilter = 'ALL';
 
     await runParsingPipeline();
     showToast(
@@ -689,7 +618,6 @@ async function handleFileUpload(file) {
       rawMessage: err.message || t('errReadGeneric')
     });
     showToast(t('toastReadFailed'), 'error');
-    syncStepper();
   }
 }
 
@@ -729,11 +657,10 @@ async function runParsingPipeline() {
   setTimeout(hideProgress, 250);
 
   renderResults();
-  syncStepper();
 }
 
 /* ============================================================
-   Results, KPIs, Unknown SKUs, Preview & Issues Tables
+   Results Card: Status Strip, Preview Table, Issues Cards, CTA
    ============================================================ */
 
 function renderResults() {
@@ -742,49 +669,72 @@ function renderResults() {
 
   document.getElementById('results-section').classList.remove('hidden');
 
+  // Top horizontal status strip
+  document.getElementById('uploaded-file-name').textContent = state.fileName;
+  document.getElementById('strip-detected-badge').textContent = tSheetType(state.sheetType);
   animateCountUp(document.getElementById('kpi-orders'), v.summary.totalOrders);
-  document.getElementById('kpi-orders-sub').textContent = t('kpiOrdersSub', {
-    ok: v.summary.okOrders,
-    warn: v.summary.warningOrders,
-    err: v.summary.errorOrders
-  });
-
   animateCountUp(document.getElementById('kpi-items'), v.summary.totalItems);
-  document.getElementById('kpi-items-sub').textContent = v.summary.ignoredItemCount
-    ? t('kpiItemsSubIgnored', {
-        units: v.summary.totalQuantity.toLocaleString(),
-        ignored: v.summary.ignoredItemCount
-      })
-    : t('kpiItemsSub', { units: v.summary.totalQuantity.toLocaleString() });
 
-  animateCountUp(document.getElementById('kpi-warnings'), v.summary.warningCount);
-  document.getElementById('kpi-warnings-sub').textContent =
-    v.summary.unknownSkuCount > 0
-      ? t('kpiWarningsSubUnknown', { count: v.summary.unknownSkuCount })
-      : t('kpiWarningsSubNone');
+  const valBadge = document.getElementById('strip-validation-badge');
+  if (v.summary.errorCount > 0) {
+    valBadge.className = 'badge-error';
+    valBadge.textContent = t('validationErrors');
+  } else if (v.summary.warningCount > 0) {
+    valBadge.className = 'badge-warn';
+    valBadge.textContent = t('validationWarnings');
+  } else {
+    valBadge.className = 'badge-ok';
+    valBadge.textContent = t('validationPassed');
+  }
 
-  animateCountUp(document.getElementById('kpi-errors'), v.summary.errorCount);
-  document.getElementById('kpi-errors-sub').textContent =
-    v.summary.errorCount === 0
-      ? t('kpiErrorsSubZero')
-      : t('kpiErrorsSubAffected', { count: v.summary.errorOrders });
-
-  updateDownloadButtonState();
-
-  document.getElementById('tab-preview-count').textContent = v.outputRows.length.toLocaleString();
-  document.getElementById('tab-issues-count').textContent = v.issues.length.toLocaleString();
+  // Issues heading & CSV button
+  document.getElementById('issues-heading-text').textContent = t('issuesHeading', {
+    count: v.issues.length
+  });
   document.getElementById('btn-export-errors-csv').classList.toggle('hidden', v.issues.length === 0);
 
+  syncIssueFilterPills();
   renderUnknownSkusPanel();
   renderPreviewTable();
-  renderIssuesTable();
+  renderIssuesCards();
+  updateDownloadButtonState();
+}
+
+function syncIssueFilterPills() {
+  const v = state.validation;
+  if (!v) return;
+
+  const errPill = document.getElementById('pill-issues-errors');
+  const warnPill = document.getElementById('pill-issues-warnings');
+
+  errPill.textContent = t('issuesErrorsPill', { count: v.summary.errorCount });
+  warnPill.textContent = t('issuesWarningsPill', { count: v.summary.warningCount });
+
+  const errActive = state.issuesFilter === 'ERROR' || state.issuesFilter === 'ALL';
+  const warnActive = state.issuesFilter === 'WARNING';
+
+  errPill.className =
+    state.issuesFilter === 'ERROR'
+      ? 'px-3 py-1 rounded-full text-xs font-bold bg-brand-600 text-white shadow-sm ring-2 ring-brand-300 dark:ring-brand-700 transition-all'
+      : errActive
+        ? 'px-3 py-1 rounded-full text-xs font-bold bg-brand-600 text-white shadow-sm transition-all'
+        : 'px-3 py-1 rounded-full text-xs font-bold bg-rose-100/90 dark:bg-rose-950/60 text-brand-700 dark:text-rose-300 hover:bg-rose-200/80 transition-all';
+
+  warnPill.className = warnActive
+    ? 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-white shadow-sm ring-2 ring-amber-300 dark:ring-amber-700 transition-all'
+    : 'px-3 py-1 rounded-full text-xs font-bold bg-rose-100/90 dark:bg-amber-950/60 text-brand-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-all';
 }
 
 function updateDownloadButtonState() {
   const v = state.validation;
   const btn = document.getElementById('btn-download-xlsx');
   const hint = document.getElementById('download-status-hint');
+  const showAllLabel = document.getElementById('btn-toggle-show-all-label');
   if (!v) return;
+
+  if (showAllLabel) {
+    showAllLabel.textContent = state.showAllItems ? t('btnShowFirst10') : t('btnShowAllItems');
+  }
 
   const hasErrors = v.summary.errorCount > 0;
   const allowValidOnly = Boolean(state.settings.allowDownloadWithErrors);
@@ -793,26 +743,25 @@ function updateDownloadButtonState() {
   if (rowsToExport === 0) {
     btn.disabled = true;
     hint.textContent = t('downloadHintNoRows');
-    hint.className = 'text-[11px] text-rose-600 dark:text-rose-400 font-medium mt-0.5';
+    hint.className = 'text-xs font-medium text-rose-600 dark:text-rose-400';
   } else if (hasErrors && !allowValidOnly) {
     btn.disabled = true;
     hint.textContent = t('downloadHintBlocked', { count: v.summary.errorCount });
-    hint.className = 'text-[11px] text-rose-600 dark:text-rose-400 font-medium mt-0.5';
+    hint.className = 'text-xs font-medium text-rose-600 dark:text-rose-400';
   } else if (hasErrors && allowValidOnly) {
     btn.disabled = false;
     hint.textContent = t('downloadHintValidOnly', { count: rowsToExport.toLocaleString() });
-    hint.className = 'text-[11px] text-amber-700 dark:text-amber-400 font-medium mt-0.5';
+    hint.className = 'text-xs font-medium text-amber-700 dark:text-amber-400';
   } else {
     btn.disabled = false;
     hint.textContent = t('downloadHintReady', { count: rowsToExport.toLocaleString() });
-    hint.className = 'text-[11px] text-emerald-700 dark:text-emerald-400 font-medium mt-0.5';
+    hint.className = 'text-xs font-medium text-emerald-700 dark:text-emerald-400';
   }
 }
 
 function renderUnknownSkusPanel() {
   const v = state.validation;
   const section = document.getElementById('unknown-skus-section');
-  const listEl = document.getElementById('unknown-skus-list');
   const preEl = document.getElementById('unknown-skus-json-preview');
   const addBtn = document.getElementById('btn-add-unknown-session');
 
@@ -824,39 +773,13 @@ function renderUnknownSkusPanel() {
   section.classList.remove('hidden');
   addBtn.disabled = !getSelectedCustomer();
   addBtn.title = getSelectedCustomer() ? t('btnAddToSession') : t('btnAddToSessionNeedCustomer');
-
-  listEl.innerHTML = v.unknownSkus
-    .map((u) => {
-      const more =
-        u.waybills.length > 4
-          ? t('unknownMoreWaybills', { count: u.waybills.length - 4 })
-          : '';
-      const waybillsText =
-        t('unknownWaybills', { list: u.waybills.slice(0, 4).join(', ') }) + more;
-
-      return `
-      <div class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/85 dark:bg-slate-900/80 border border-amber-200/70 dark:border-amber-800/60 text-xs">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="font-mono font-bold text-navy-900 dark:text-white" dir="ltr">${escapeHtml(u.sku)}</span>
-            <span class="badge-warn text-[10px] py-0">${escapeHtml(u.verification === 'unverified' ? t('badgeUnverified') : t('badgeUnknown'))}</span>
-          </div>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">${escapeHtml(waybillsText)}</p>
-        </div>
-        <div class="text-end shrink-0">
-          <span class="font-bold text-amber-900 dark:text-amber-300">${u.count}&times;</span>
-          <span class="block text-[10px] text-slate-500 dark:text-slate-400">${escapeHtml(t('unitsLabel', { count: u.totalQuantity }))}</span>
-        </div>
-      </div>
-    `;
-    })
-    .join('');
-
   preEl.textContent = buildUnknownSkusJsonSnippet(v.unknownSkus);
 }
 
 function getFilteredPreviewRows() {
   const rows = state.validation?.outputRows || [];
+  if (!state.showAllItems) return rows;
+
   const q = state.searchQuery.trim().toLowerCase();
   const status = state.statusFilter;
 
@@ -875,22 +798,58 @@ function getFilteredPreviewRows() {
 function renderPreviewTable() {
   const tbody = document.getElementById('preview-tbody');
   const pagination = document.getElementById('preview-pagination');
+  const heading = document.getElementById('preview-heading-text');
+  const searchWrap = document.getElementById('preview-search-wrap');
+  const expandedCols = document.querySelectorAll('.expanded-col');
+
   const filtered = getFilteredPreviewRows();
+  const totalCount = state.validation?.outputRows?.length || 0;
+
+  searchWrap.classList.toggle('hidden', !state.showAllItems);
+  expandedCols.forEach((col) => col.classList.toggle('hidden', !state.showAllItems));
+
+  heading.textContent = state.showAllItems
+    ? t('previewAllItems', { count: filtered.length.toLocaleString() })
+    : t('previewFirst10');
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-400">${escapeHtml(t('emptyPreviewFilter'))}</td></tr>`;
+    const span = state.showAllItems ? 6 : 4;
+    tbody.innerHTML = `<tr><td colspan="${span}" class="py-8 text-center text-slate-400">${escapeHtml(t('emptyPreviewFilter'))}</td></tr>`;
     pagination.classList.add('hidden');
     return;
   }
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  if (state.previewPage > totalPages) state.previewPage = totalPages;
+  let pageRows;
+  let startIdx = 0;
 
-  const startIdx = (state.previewPage - 1) * PAGE_SIZE;
-  const pageRows = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+  if (!state.showAllItems) {
+    pageRows = filtered.slice(0, PREVIEW_COMPACT_LIMIT);
+    pagination.classList.add('hidden');
+  } else {
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    if (state.previewPage > totalPages) state.previewPage = totalPages;
+    startIdx = (state.previewPage - 1) * PAGE_SIZE;
+    pageRows = filtered.slice(startIdx, startIdx + PAGE_SIZE);
 
-  tbody.innerHTML = pageRows
-    .map((r) => {
+    if (totalPages > 1) {
+      pagination.classList.remove('hidden');
+      document.getElementById('preview-page-info').textContent = t('paginationInfo', {
+        start: startIdx + 1,
+        end: Math.min(startIdx + PAGE_SIZE, filtered.length),
+        total: filtered.length.toLocaleString(),
+        page: state.previewPage,
+        pages: totalPages
+      });
+      document.getElementById('btn-prev-page').disabled = state.previewPage <= 1;
+      document.getElementById('btn-next-page').disabled = state.previewPage >= totalPages;
+    } else {
+      pagination.classList.add('hidden');
+    }
+  }
+
+  const rowsHtml = pageRows
+    .map((r, i) => {
+      const idxNum = startIdx + i + 1;
       const statusBadge =
         r.status === 'OK'
           ? `<span class="badge-ok">${escapeHtml(t('badgeOk'))}</span>`
@@ -898,112 +857,88 @@ function renderPreviewTable() {
             ? `<span class="badge-warn">${escapeHtml(t('badgeWarning'))}</span>`
             : `<span class="badge-error">${escapeHtml(t('badgeOrderErr'))}</span>`;
 
-      const sourceBadge =
-        r.source === 'remarks'
-          ? `<span class="px-2 py-0.5 rounded bg-violet-100 dark:bg-violet-950/70 text-violet-800 dark:text-violet-300 font-semibold text-[10px]">${escapeHtml(t('sourceRemarks'))}</span>`
-          : `<span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold text-[10px]">${escapeHtml(t('sourcePickup'))}</span>`;
-
       const aliasTag = r.aliasFrom
-        ? `<span class="ms-1.5 text-[10px] text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-1.5 py-0.5 rounded font-mono" title="${escapeHtml(t('aliasTooltip', { alias: r.aliasFrom }))}">&larr; ${escapeHtml(r.aliasFrom)}</span>`
+        ? `<span class="ms-1 text-[10px] text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-1 py-0.5 rounded font-mono" title="${escapeHtml(t('aliasTooltip', { alias: r.aliasFrom }))}">&larr; ${escapeHtml(r.aliasFrom)}</span>`
         : '';
 
       return `
-        <tr class="hover:bg-white/80 dark:hover:bg-slate-800/60 transition-colors">
-          <td class="py-2.5 px-4 font-mono text-slate-500 dark:text-slate-400">${r.excelRow}</td>
-          <td class="py-2.5 px-4 font-mono font-semibold text-navy-900 dark:text-slate-100 whitespace-nowrap" dir="ltr">${escapeHtml(r.waybill)}</td>
-          <td class="py-2.5 px-4 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap" dir="ltr">${escapeHtml(r.sku)}${aliasTag}</td>
-          <td class="py-2.5 px-4 font-mono font-bold text-end text-slate-800 dark:text-slate-100">${r.quantity}</td>
-          <td class="py-2.5 px-4">${sourceBadge}</td>
-          <td class="py-2.5 px-4">${statusBadge}</td>
-          <td class="py-2.5 px-4 text-slate-600 dark:text-slate-300 max-w-md truncate" dir="auto" title="${escapeHtml(r.rawText)}">${escapeHtml(r.rawText)}</td>
+        <tr class="hover:bg-slate-50/90 dark:hover:bg-slate-800/60 transition-colors">
+          <td class="py-2.5 px-3.5 font-mono text-slate-500 dark:text-slate-400">${idxNum}</td>
+          <td class="py-2.5 px-3.5 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap" dir="ltr">${escapeHtml(r.waybill)}</td>
+          <td class="py-2.5 px-3.5 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap" dir="ltr">${escapeHtml(r.sku)}${aliasTag}</td>
+          <td class="py-2.5 px-3.5 font-mono font-bold text-end text-slate-800 dark:text-slate-100">${r.quantity}</td>
+          ${
+            state.showAllItems
+              ? `<td class="py-2.5 px-3.5">${statusBadge}</td>
+                 <td class="py-2.5 px-3.5 text-slate-500 dark:text-slate-400 max-w-xs truncate" dir="auto" title="${escapeHtml(r.rawText)}">${escapeHtml(r.rawText)}</td>`
+              : ''
+          }
         </tr>
       `;
     })
     .join('');
 
-  if (totalPages > 1) {
-    pagination.classList.remove('hidden');
-    document.getElementById('preview-page-info').textContent = t('paginationInfo', {
-      start: startIdx + 1,
-      end: Math.min(startIdx + PAGE_SIZE, filtered.length),
-      total: filtered.length.toLocaleString(),
-      page: state.previewPage,
-      pages: totalPages
-    });
-    document.getElementById('btn-prev-page').disabled = state.previewPage <= 1;
-    document.getElementById('btn-next-page').disabled = state.previewPage >= totalPages;
-  } else {
-    pagination.classList.add('hidden');
-  }
+  const ellipsisRow =
+    !state.showAllItems && totalCount > PREVIEW_COMPACT_LIMIT
+      ? `<tr class="text-slate-400"><td class="py-2 px-3.5">...</td><td class="py-2 px-3.5">...</td><td class="py-2 px-3.5">...</td><td class="py-2 px-3.5 text-end">...</td></tr>`
+      : '';
+
+  tbody.innerHTML = rowsHtml + ellipsisRow;
 }
 
-function renderIssuesTable() {
-  const tbody = document.getElementById('issues-tbody');
+function renderIssuesCards() {
+  const container = document.getElementById('issues-cards-list');
   const issues = state.validation?.issues || [];
-  const q = state.searchQuery.trim().toLowerCase();
-  const status = state.statusFilter;
 
   const filtered = issues.filter((item) => {
-    if (status === 'ERROR' && item.severity !== 'ERROR') return false;
-    if (status === 'WARNING' && item.severity !== 'WARNING') return false;
-    if (status === 'OK') return false;
-    if (!q) return true;
-    const localizedReason = tIssueReason(item).toLowerCase();
-    return (
-      String(item.waybill).toLowerCase().includes(q) ||
-      localizedReason.includes(q) ||
-      String(item.reason).toLowerCase().includes(q) ||
-      String(item.rawText).toLowerCase().includes(q) ||
-      String(item.excelRow).includes(q)
-    );
+    if (state.issuesFilter === 'ERROR') return item.severity === 'ERROR';
+    if (state.issuesFilter === 'WARNING') return item.severity === 'WARNING';
+    return true;
   });
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-slate-400">${escapeHtml(issues.length === 0 ? t('emptyIssuesNone') : t('emptyIssuesFilter'))}</td></tr>`;
+    container.innerHTML = `
+      <div class="py-7 text-center text-xs text-slate-400 dark:text-slate-500">
+        ${escapeHtml(issues.length === 0 ? t('emptyIssuesNone') : t('emptyIssuesFilter'))}
+      </div>
+    `;
     return;
   }
 
-  tbody.innerHTML = filtered
+  container.innerHTML = filtered
     .map((issue) => {
-      const badge =
-        issue.severity === 'ERROR'
-          ? `<span class="badge-error">${escapeHtml(t('badgeError'))}</span>`
-          : `<span class="badge-warn">${escapeHtml(t('badgeWarning'))}</span>`;
+      const isErr = issue.severity === 'ERROR';
+      const cardCls = isErr
+        ? 'rounded-xl bg-rose-50/90 dark:bg-rose-950/45 border border-rose-200/80 dark:border-rose-800/60 p-3'
+        : 'rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 p-3';
+
+      const iconSvg = isErr
+        ? '<span class="w-5 h-5 rounded-full bg-brand-600 text-white flex items-center justify-center shrink-0 mt-0.5"><svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></span>'
+        : '<span class="w-5 h-5 text-amber-500 flex items-center justify-center shrink-0 mt-0.5"><svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" /></svg></span>';
+
+      const rowColor = isErr ? 'text-brand-700 dark:text-rose-300' : 'text-amber-800 dark:text-amber-300';
       const reasonText = tIssueReason(issue);
+
       return `
-        <tr class="hover:bg-white/80 dark:hover:bg-slate-800/60 transition-colors">
-          <td class="py-2.5 px-4">${badge}</td>
-          <td class="py-2.5 px-4 font-mono font-semibold text-slate-600 dark:text-slate-400">${issue.excelRow}</td>
-          <td class="py-2.5 px-4 font-mono font-semibold text-navy-900 dark:text-slate-100 whitespace-nowrap" dir="ltr">${escapeHtml(issue.waybill)}</td>
-          <td class="py-2.5 px-4 text-slate-800 dark:text-slate-200 font-medium">${escapeHtml(reasonText)}</td>
-          <td class="py-2.5 px-4 text-slate-500 dark:text-slate-400 max-w-md truncate" dir="auto" title="${escapeHtml(issue.rawText)}">${escapeHtml(issue.rawText || '—')}</td>
-        </tr>
+        <div class="${cardCls} flex items-start gap-2.5 text-xs">
+          ${iconSvg}
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="flex flex-wrap items-center gap-1.5 font-bold">
+              <span class="${rowColor}">${escapeHtml(t('issueRowLabel', { row: issue.excelRow }))}</span>
+              <span class="text-slate-400">|</span>
+              <span class="font-mono text-slate-700 dark:text-slate-200" dir="ltr">${escapeHtml(t('issueWaybillLabel', { waybill: issue.waybill }))}</span>
+            </div>
+            <p class="text-slate-700 dark:text-slate-200 leading-snug">${escapeHtml(reasonText)}</p>
+            ${
+              issue.rawText
+                ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 truncate" dir="auto" title="${escapeHtml(issue.rawText)}">${escapeHtml(issue.rawText)}</p>`
+                : ''
+            }
+          </div>
+        </div>
       `;
     })
     .join('');
-}
-
-function setActiveTab(tabName) {
-  state.activeTab = tabName;
-  const previewBtn = document.getElementById('tab-preview');
-  const issuesBtn = document.getElementById('tab-issues');
-  const previewPanel = document.getElementById('panel-preview');
-  const issuesPanel = document.getElementById('panel-issues');
-
-  const isPreview = tabName === 'preview';
-  previewBtn.setAttribute('aria-selected', String(isPreview));
-  issuesBtn.setAttribute('aria-selected', String(!isPreview));
-
-  const activeCls =
-    'tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-navy-900 dark:bg-brand-600 text-white shadow-sm transition-all';
-  const inactiveCls =
-    'tab-btn px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-all';
-
-  previewBtn.className = isPreview ? activeCls : inactiveCls;
-  issuesBtn.className = !isPreview ? activeCls : inactiveCls;
-
-  previewPanel.classList.toggle('hidden', !isPreview);
-  issuesPanel.classList.toggle('hidden', isPreview);
 }
 
 /* ============================================================
@@ -1044,7 +979,7 @@ async function handleDownloadWorkbook() {
     console.error(err);
     showToast(t('toastExportFailed', { detail: err.message }), 'error', 5000);
   } finally {
-    labelSpan.textContent = t('btnDownloadXlsx');
+    labelSpan.textContent = t('btnDownloadWarehouseSheet');
     updateDownloadButtonState();
   }
 }
@@ -1119,7 +1054,6 @@ function bindHeaderSwitchers() {
 }
 
 function bindEvents() {
-  // Global Escape key to close open popups
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeModal('settings-modal');
@@ -1158,7 +1092,6 @@ function bindEvents() {
     state.settings.allowDownloadWithErrors = e.target.checked;
     saveSettings(state.settings);
     updateDownloadButtonState();
-    syncStepper();
   });
 
   // Mismatch Banner Action
@@ -1287,12 +1220,11 @@ function bindEvents() {
     saveSelectedCustomerCode('');
     syncCatalogMismatchStatus();
     syncCustomerUi();
-    syncStepper();
     showToast(t('toastCustomerDeleted', { code: customer.code }), 'info');
     if (state.rawOrders.length > 0) await runParsingPipeline();
   });
 
-  // New customer inline form (saves full merged catalog directly to localStorage)
+  // New customer inline form
   document.getElementById('btn-toggle-new-customer').addEventListener('click', () => {
     const form = document.getElementById('new-customer-form');
     if (form.classList.contains('hidden')) openNewCustomerForm();
@@ -1380,22 +1312,38 @@ function bindEvents() {
     if (file) handleFileUpload(file);
   });
 
-  // Review Tabs, Search, Status Filter, Pagination
-  document.getElementById('tab-preview').addEventListener('click', () => setActiveTab('preview'));
-  document.getElementById('tab-issues').addEventListener('click', () => setActiveTab('issues'));
+  // Show All Items toggle
+  document.getElementById('btn-toggle-show-all').addEventListener('click', () => {
+    state.showAllItems = !state.showAllItems;
+    state.previewPage = 1;
+    renderPreviewTable();
+    updateDownloadButtonState();
+  });
 
+  // Issues Errors / Warnings filter pills (click active pill again to show ALL)
+  document.getElementById('pill-issues-errors').addEventListener('click', () => {
+    state.issuesFilter = state.issuesFilter === 'ERROR' ? 'ALL' : 'ERROR';
+    syncIssueFilterPills();
+    renderIssuesCards();
+  });
+
+  document.getElementById('pill-issues-warnings').addEventListener('click', () => {
+    state.issuesFilter = state.issuesFilter === 'WARNING' ? 'ALL' : 'WARNING';
+    syncIssueFilterPills();
+    renderIssuesCards();
+  });
+
+  // Preview Search, Status Filter, Pagination
   document.getElementById('table-search-input').addEventListener('input', (e) => {
     state.searchQuery = e.target.value;
     state.previewPage = 1;
     renderPreviewTable();
-    renderIssuesTable();
   });
 
   document.getElementById('status-filter-select').addEventListener('change', (e) => {
     state.statusFilter = e.target.value;
     state.previewPage = 1;
     renderPreviewTable();
-    renderIssuesTable();
   });
 
   document.getElementById('btn-prev-page').addEventListener('click', () => {
@@ -1410,7 +1358,7 @@ function bindEvents() {
     renderPreviewTable();
   });
 
-  // Unknown SKUs actions (saves directly to localStorage catalog & triggers mismatch check)
+  // Unknown SKUs actions
   document.getElementById('btn-copy-unknown-json').addEventListener('click', async () => {
     if (!state.validation?.unknownSkus?.length) return;
     const snippet = buildUnknownSkusJsonSnippet(state.validation.unknownSkus);
@@ -1438,7 +1386,7 @@ function bindEvents() {
     await runParsingPipeline();
   });
 
-  // Export Errors CSV (localized headers, severity, and reasons)
+  // Export Errors CSV
   document.getElementById('btn-export-errors-csv').addEventListener('click', () => {
     if (!state.validation?.issues?.length) return;
     const dict = TRANSLATIONS[getLang()] || TRANSLATIONS.en;

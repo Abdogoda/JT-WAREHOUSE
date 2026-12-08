@@ -34,8 +34,25 @@
 }
 
 @layer components {
+  .jnt-header {
+    background: linear-gradient(115deg, #c60201 0%, #d40f0e 52%, #a80100 100%);
+    position: relative;
+  }
+
+  .header-glass-btn {
+    @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl font-medium text-xs text-white
+           bg-white/15 hover:bg-white/25 border border-white/25 hover:border-white/40
+           backdrop-blur-md active:scale-[0.98]
+           focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80
+           transition-all duration-150;
+  }
+
+  .step-num-circle {
+    @apply inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-extrabold shrink-0 shadow-sm;
+  }
+
   .glass-card {
-    @apply bg-white/75 dark:bg-slate-900/70 backdrop-blur-xl border border-white/80 dark:border-slate-700/60 shadow-glass rounded-2xl transition-all duration-300;
+    @apply bg-white/90 dark:bg-slate-900/80 backdrop-blur-xl border border-white/90 dark:border-slate-700/60 shadow-glass rounded-2xl transition-all duration-300;
   }
 
   .glass-card-hover {

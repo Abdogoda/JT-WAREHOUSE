@@ -41,7 +41,7 @@ jobs:
       - name: Prepare static site artifact
         run: |
           mkdir -p _site
-          cp -r index.html logo.png src config data template vendor dist _site/
+          cp -r index.html logo.png mascot.jpg src config data template vendor dist _site/
           touch _site/.nojekyll
 
       - name: Upload Pages artifact
