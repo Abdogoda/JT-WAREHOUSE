@@ -25,6 +25,52 @@
   <link rel="stylesheet" href="./dist/styles.css" />
 </head>
 <body class="min-h-screen flex flex-col">
+  <!-- Branded Page-Load Splash Loader -->
+  <div id="app-loader" class="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-[#f4f6fb] dark:bg-[#070b14] transition-colors duration-300" role="status" aria-live="polite">
+    <div class="relative flex items-center justify-center w-28 h-28">
+      <div class="absolute inset-0 rounded-full bg-brand-500/15 dark:bg-brand-500/20 blur-xl animate-pulse"></div>
+      <div class="jnt-loader-ring absolute inset-0 rounded-full border-[3px] border-brand-200/70 dark:border-slate-800 border-t-brand-600 dark:border-t-brand-500 border-r-brand-500/70"></div>
+      <div class="jnt-loader-ring-inner absolute inset-2.5 rounded-full border-2 border-dashed border-brand-300/80 dark:border-brand-700/70"></div>
+      <img src="./logo.png" alt="J&amp;T Express" class="jnt-loader-logo relative w-14 h-14 object-contain drop-shadow-md rounded-xl" />
+    </div>
+    <div class="mt-5 flex flex-col items-center gap-2">
+      <div class="flex items-baseline gap-1 select-none" dir="ltr">
+        <span class="text-xl font-black italic tracking-tighter text-brand-600 dark:text-brand-500">J&amp;T</span>
+        <span class="text-[11px] font-extrabold italic tracking-wider uppercase text-slate-700 dark:text-slate-300">EXPRESS</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <span data-i18n="loaderInitializing">Loading converter...</span>
+        <span class="inline-flex items-center gap-1" aria-hidden="true">
+          <span class="jnt-dot-1 w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400"></span>
+          <span class="jnt-dot-2 w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400"></span>
+          <span class="jnt-dot-3 w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400"></span>
+        </span>
+      </div>
+      <div class="w-44 h-1.5 rounded-full bg-slate-200/90 dark:bg-slate-800 overflow-hidden mt-1">
+        <div class="w-full h-full progress-shimmer rounded-full"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Processing / Exporting Glassmorphism Overlay Loader -->
+  <div id="processing-loader" class="hidden fixed inset-0 z-[55] flex items-center justify-center p-4 bg-slate-950/45 dark:bg-black/65 backdrop-blur-sm" role="status" aria-live="polite">
+    <div class="glass-card bg-white/95 dark:bg-slate-900/95 px-8 py-6 w-full max-w-xs flex flex-col items-center text-center shadow-glass-lg animate-scale-in">
+      <div class="relative flex items-center justify-center w-20 h-20">
+        <div class="absolute inset-0 rounded-full bg-brand-500/15 blur-lg animate-pulse"></div>
+        <div class="jnt-loader-ring absolute inset-0 rounded-full border-[3px] border-brand-100 dark:border-slate-800 border-t-brand-600 dark:border-t-brand-500 border-r-brand-400"></div>
+        <div class="jnt-loader-ring-inner absolute inset-2 rounded-full border-2 border-dashed border-brand-300/80 dark:border-brand-700/70"></div>
+        <img src="./logo.png" alt="" class="jnt-loader-logo relative w-10 h-10 object-contain rounded-lg" />
+      </div>
+      <p id="processing-loader-label" class="mt-4 text-xs font-bold text-slate-800 dark:text-slate-100"></p>
+      <div class="w-full mt-3 space-y-1">
+        <div class="w-full h-2 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+          <div id="processing-loader-bar" class="h-full rounded-full progress-shimmer transition-all duration-200" style="width: 15%"></div>
+        </div>
+        <p id="processing-loader-pct" class="text-[11px] font-mono font-semibold text-brand-600 dark:text-brand-400">0%</p>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toast-container" class="fixed top-5 end-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none" aria-live="polite" aria-atomic="true"></div>
 

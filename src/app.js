@@ -215,11 +215,33 @@ function closeModal(modalId) {
   }
 }
 
+function hideAppLoader() {
+  const loader = document.getElementById('app-loader');
+  if (!loader) return;
+  loader.classList.add('loader-fade-out');
+  setTimeout(() => loader.classList.add('hidden'), 340);
+}
+
+function showProcessingLoader(pct, label) {
+  const overlay = document.getElementById('processing-loader');
+  if (!overlay) return;
+  overlay.classList.remove('hidden');
+  document.getElementById('processing-loader-label').textContent = label;
+  const clamped = Math.min(100, Math.max(0, Math.round(pct)));
+  document.getElementById('processing-loader-pct').textContent = `${clamped}%`;
+  document.getElementById('processing-loader-bar').style.width = `${clamped}%`;
+}
+
+function hideProcessingLoader() {
+  document.getElementById('processing-loader')?.classList.add('hidden');
+}
+
 /* ============================================================
    Bootstrap
    ============================================================ */
 
 async function init() {
+  const loadStart = performance.now();
   initTheme(() => syncThemeControls());
   syncThemeControls();
 
@@ -267,6 +289,11 @@ async function init() {
       msgKey: 'errInitMsg',
       params: { detail: err.message }
     });
+  } finally {
+    const elapsed = performance.now() - loadStart;
+    const minSplash = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 0 : 420;
+    const wait = Math.max(0, minSplash - elapsed);
+    setTimeout(hideAppLoader, wait);
   }
 }
 
@@ -627,10 +654,12 @@ function setProgress(pct, label) {
   document.getElementById('parse-progress-label').textContent = label;
   document.getElementById('parse-progress-pct').textContent = `${Math.round(pct)}%`;
   document.getElementById('parse-progress-bar').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+  showProcessingLoader(pct, label);
 }
 
 function hideProgress() {
   document.getElementById('parse-progress-wrap').classList.add('hidden');
+  hideProcessingLoader();
 }
 
 async function runParsingPipeline() {
@@ -958,6 +987,7 @@ async function handleDownloadWorkbook() {
   const labelSpan = document.getElementById('btn-download-xlsx-label');
   btn.disabled = true;
   labelSpan.textContent = t('btnGeneratingXlsx');
+  showProcessingLoader(55, t('loaderGeneratingSheet'));
 
   try {
     const { buffer, rowCount } = await generateWarehouseWorkbook({
@@ -969,6 +999,7 @@ async function handleDownloadWorkbook() {
       ExcelJS: window.ExcelJS
     });
 
+    showProcessingLoader(100, t('progressDone'));
     const blob = new Blob([buffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     });
@@ -979,6 +1010,7 @@ async function handleDownloadWorkbook() {
     console.error(err);
     showToast(t('toastExportFailed', { detail: err.message }), 'error', 5000);
   } finally {
+    setTimeout(hideProcessingLoader, 200);
     labelSpan.textContent = t('btnDownloadWarehouseSheet');
     updateDownloadButtonState();
   }

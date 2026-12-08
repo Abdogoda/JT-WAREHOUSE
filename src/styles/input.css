@@ -176,6 +176,48 @@ html.dark .custom-scrollbar::-webkit-scrollbar-thumb {
   animation: shimmer 1.6s linear infinite;
 }
 
+/* Branded J&T Express Orbital Loader Animations */
+@keyframes jnt-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes jnt-spin-reverse {
+  to { transform: rotate(-360deg); }
+}
+
+@keyframes jnt-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.03); }
+}
+
+@keyframes jnt-bounce-dot {
+  0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+  40% { transform: scale(1.1); opacity: 1; }
+}
+
+.jnt-loader-ring {
+  animation: jnt-spin 1.15s cubic-bezier(0.55, 0.2, 0.45, 0.8) infinite;
+}
+
+.jnt-loader-ring-inner {
+  animation: jnt-spin-reverse 1.7s linear infinite;
+}
+
+.jnt-loader-logo {
+  animation: jnt-float 2s ease-in-out infinite;
+}
+
+.jnt-dot-1 { animation: jnt-bounce-dot 1.2s ease-in-out infinite 0s; }
+.jnt-dot-2 { animation: jnt-bounce-dot 1.2s ease-in-out infinite 0.16s; }
+.jnt-dot-3 { animation: jnt-bounce-dot 1.2s ease-in-out infinite 0.32s; }
+
+.loader-fade-out {
+  opacity: 0;
+  transform: scale(1.03);
+  pointer-events: none;
+  transition: opacity 320ms cubic-bezier(0.16, 1, 0.3, 1), transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 /* Native date picker icon contrast in dark mode */
 html.dark input[type="date"],
 html.dark input[type="datetime-local"] {
