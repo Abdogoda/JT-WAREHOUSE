@@ -803,7 +803,7 @@ export const TRANSLATIONS = {
   }
 };
 
-let currentLang = 'en';
+let currentLang = 'ar';
 
 export function loadSavedLang(storage = globalThis.localStorage) {
   try {
@@ -812,7 +812,7 @@ export function loadSavedLang(storage = globalThis.localStorage) {
   } catch {
     // Ignore
   }
-  return 'en';
+  return 'ar';
 }
 
 export function saveLang(lang, storage = globalThis.localStorage) {
@@ -830,7 +830,7 @@ export function getLang() {
 }
 
 export function setLang(lang, storage = globalThis.localStorage) {
-  const next = SUPPORTED_LANGS.includes(lang) ? lang : 'en';
+  const next = SUPPORTED_LANGS.includes(lang) ? lang : 'ar';
   saveLang(next, storage);
   if (typeof document !== 'undefined') {
     const dict = TRANSLATIONS[next];

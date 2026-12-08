@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>J&amp;T Express — Warehouse Order Converter</title>
+  <title>J&amp;T Express — محوّل طلبات المستودع</title>
   <meta name="description" content="Convert J&T VIP and JMS order sheets into warehouse outbound import sheets locally in your browser." />
   <link rel="icon" type="image/png" href="./logo.png" />
   <link rel="apple-touch-icon" href="./logo.png" />
@@ -11,10 +11,10 @@
   <script>
     (function () {
       try {
-        var theme = localStorage.getItem('jnt_woc_theme_v1') || 'system';
+        var theme = localStorage.getItem('jnt_woc_theme_v1') || 'light';
         var isDark = theme === 'dark' || (theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
         if (isDark) document.documentElement.classList.add('dark');
-        var lang = localStorage.getItem('jnt_woc_lang_v1') || 'en';
+        var lang = localStorage.getItem('jnt_woc_lang_v1') || 'ar';
         if (lang === 'ar' || lang === 'en' || lang === 'zh') {
           document.documentElement.lang = lang;
           document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';

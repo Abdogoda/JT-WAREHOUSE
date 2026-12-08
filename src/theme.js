@@ -6,7 +6,7 @@
 const THEME_STORAGE_KEY = 'jnt_woc_theme_v1';
 export const SUPPORTED_THEMES = ['light', 'dark', 'system'];
 
-let currentTheme = 'system';
+let currentTheme = 'light';
 let mediaQuery = null;
 
 export function loadSavedTheme(storage = globalThis.localStorage) {
@@ -16,7 +16,7 @@ export function loadSavedTheme(storage = globalThis.localStorage) {
   } catch {
     // Ignore
   }
-  return 'system';
+  return 'light';
 }
 
 export function getTheme() {
@@ -40,7 +40,7 @@ export function applyThemeToDocument(theme = currentTheme) {
 }
 
 export function setTheme(theme, storage = globalThis.localStorage) {
-  const next = SUPPORTED_THEMES.includes(theme) ? theme : 'system';
+  const next = SUPPORTED_THEMES.includes(theme) ? theme : 'light';
   currentTheme = next;
   try {
     storage?.setItem(THEME_STORAGE_KEY, next);
