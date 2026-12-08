@@ -104,21 +104,23 @@ function syncCatalogMismatchStatus() {
 }
 
 function renderCatalogMismatchBanner() {
-  const banner = document.getElementById('catalog-mismatch-banner');
+  const warnIcon = document.getElementById('customers-mismatch-icon');
+  const popover = document.getElementById('customers-mismatch-popover');
   const diffEl = document.getElementById('catalog-mismatch-diff');
-  const dot = document.getElementById('session-changes-dot');
+  const headerBtn = document.getElementById('btn-download-customers-header');
   const diff = state.catalogDiff;
 
-  if (!banner) return;
+  if (!warnIcon) return;
 
   if (diff.matches) {
-    banner.classList.add('hidden');
-    if (dot) dot.classList.add('hidden');
+    warnIcon.classList.add('hidden');
+    popover?.classList.add('hidden');
+    headerBtn?.classList.remove('border-amber-300/80', 'bg-amber-500/20');
     return;
   }
 
-  banner.classList.remove('hidden');
-  if (dot) dot.classList.remove('hidden');
+  warnIcon.classList.remove('hidden');
+  headerBtn?.classList.add('border-amber-300/80', 'bg-amber-500/20');
 
   const parts = [];
   if (diff.added.length > 0) parts.push(t('catalogMismatchDiffAdded', { list: diff.added.join(', ') }));
@@ -140,14 +142,25 @@ const THEME_ICONS = {
 function closeHeaderMenus() {
   document.getElementById('lang-menu')?.classList.add('hidden');
   document.getElementById('theme-menu')?.classList.add('hidden');
+  document.getElementById('customers-mismatch-popover')?.classList.add('hidden');
   document.getElementById('btn-lang-dropdown')?.setAttribute('aria-expanded', 'false');
   document.getElementById('btn-theme-dropdown')?.setAttribute('aria-expanded', 'false');
 }
 
+const LANG_FLAGS = {
+  en: '<svg class="w-4 h-3 rounded-[2px] shadow-sm ring-1 ring-white/25" viewBox="0 0 24 16"><rect width="24" height="16" fill="#B22234"/><path d="M0 2.5h24M0 5.5h24M0 8.5h24M0 11.5h24M0 14.5h24" stroke="#fff" stroke-width="1.3"/><rect width="10.5" height="8.5" fill="#3C3B6E"/><g fill="#fff"><circle cx="2" cy="2" r=".6"/><circle cx="5.2" cy="2" r=".6"/><circle cx="8.4" cy="2" r=".6"/><circle cx="3.6" cy="4.2" r=".6"/><circle cx="6.8" cy="4.2" r=".6"/><circle cx="2" cy="6.4" r=".6"/><circle cx="5.2" cy="6.4" r=".6"/><circle cx="8.4" cy="6.4" r=".6"/></g></svg>',
+  ar: '<svg class="w-4 h-3 rounded-[2px] shadow-sm ring-1 ring-white/25" viewBox="0 0 24 16"><rect width="24" height="5.34" fill="#CE1126"/><rect y="5.34" width="24" height="5.32" fill="#FFFFFF"/><rect y="10.66" width="24" height="5.34" fill="#000000"/><circle cx="12" cy="8" r="1.45" fill="#C09300"/></svg>',
+  zh: '<svg class="w-4 h-3 rounded-[2px] shadow-sm ring-1 ring-white/25" viewBox="0 0 24 16"><rect width="24" height="16" fill="#DE2910"/><polygon points="5,2.2 5.7,4.3 7.9,4.3 6.1,5.6 6.8,7.7 5,6.4 3.2,7.7 3.9,5.6 2.1,4.3 4.3,4.3" fill="#FFDE00"/><circle cx="9.6" cy="2.6" r=".65" fill="#FFDE00"/><circle cx="11.1" cy="4.2" r=".65" fill="#FFDE00"/><circle cx="11.1" cy="6.4" r=".65" fill="#FFDE00"/><circle cx="9.6" cy="8" r=".65" fill="#FFDE00"/></svg>'
+};
+
 function syncLanguageControls() {
   const active = getLang();
+  const flagEl = document.getElementById('lang-current-flag');
   const labelEl = document.getElementById('lang-current-label');
+  const shortEl = document.getElementById('lang-current-short');
+  if (flagEl) flagEl.innerHTML = LANG_FLAGS[active] || LANG_FLAGS.ar;
   if (labelEl) labelEl.textContent = TRANSLATIONS[active]?._name || 'العربية';
+  if (shortEl) shortEl.textContent = TRANSLATIONS[active]?._short || 'عربي';
 
   document.querySelectorAll('#lang-menu [data-lang]').forEach((btn) => {
     const isSelected = btn.dataset.lang === active;
@@ -519,16 +532,18 @@ function openNewCustomerForm(prefillCode = '') {
 
 function createEditSkuRowElement(skuObj = { sku: '', label: '', aliases: [] }) {
   const row = document.createElement('div');
-  row.className = 'grid grid-cols-12 gap-2 items-center edit-sku-row';
+  row.className = 'grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 sm:p-0 rounded-xl sm:rounded-none bg-slate-50/90 dark:bg-slate-800/60 sm:bg-transparent sm:dark:bg-transparent border sm:border-0 border-slate-200/80 dark:border-slate-700/70 edit-sku-row';
   row.innerHTML = `
-    <input type="text" data-role="sku" dir="ltr" value="${escapeHtml(skuObj.sku || '')}" placeholder="SKU" class="col-span-3 field-input py-1.5 px-2.5 font-mono text-xs" />
-    <input type="text" data-role="label" dir="auto" value="${escapeHtml(skuObj.label || '')}" placeholder="${escapeHtml(t('skuColLabel'))}" class="col-span-4 field-input py-1.5 px-2.5 text-xs" />
-    <input type="text" data-role="aliases" dir="ltr" value="${escapeHtml((skuObj.aliases || []).join(', '))}" placeholder="alias1, alias2" class="col-span-4 field-input py-1.5 px-2.5 font-mono text-xs" />
-    <button type="button" data-role="remove-sku" class="col-span-1 btn-ghost p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 justify-center" aria-label="Remove SKU">
-      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-      </svg>
-    </button>
+    <input type="text" data-role="sku" dir="ltr" value="${escapeHtml(skuObj.sku || '')}" placeholder="${escapeHtml(t('skuColCode'))}" class="sm:col-span-3 field-input py-1.5 px-2.5 font-mono text-xs" />
+    <input type="text" data-role="label" dir="auto" value="${escapeHtml(skuObj.label || '')}" placeholder="${escapeHtml(t('skuColLabel'))}" class="sm:col-span-4 field-input py-1.5 px-2.5 text-xs" />
+    <div class="sm:col-span-5 flex items-center gap-1.5">
+      <input type="text" data-role="aliases" dir="ltr" value="${escapeHtml((skuObj.aliases || []).join(', '))}" placeholder="${escapeHtml(t('skuColAliases'))}" class="flex-1 field-input py-1.5 px-2.5 font-mono text-xs" />
+      <button type="button" data-role="remove-sku" class="btn-ghost p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 shrink-0" aria-label="Remove SKU">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
   `;
   row.querySelector('[data-role="remove-sku"]').addEventListener('click', () => row.remove());
   return row;
@@ -1126,8 +1141,44 @@ function bindEvents() {
     updateDownloadButtonState();
   });
 
-  // Mismatch Banner Action
-  document.getElementById('btn-mismatch-download-json').addEventListener('click', handleDownloadCustomersJson);
+  // Customers JSON Header Button + Hover/Tap Mismatch Popover
+  const custWrap = document.getElementById('customers-json-wrap');
+  const custPopover = document.getElementById('customers-mismatch-popover');
+
+  custWrap?.addEventListener('mouseenter', () => {
+    if (!state.catalogDiff.matches) {
+      closeHeaderMenus();
+      custPopover?.classList.remove('hidden');
+    }
+  });
+  custWrap?.addEventListener('mouseleave', () => {
+    custPopover?.classList.add('hidden');
+  });
+
+  document.getElementById('btn-download-customers-header').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!state.catalogDiff.matches) {
+      // On touch/click when mismatch exists, toggle details popover (desktop hover already shows it)
+      const isHidden = custPopover.classList.contains('hidden');
+      closeHeaderMenus();
+      if (isHidden) custPopover.classList.remove('hidden');
+      else handleDownloadCustomersJson();
+    } else {
+      handleDownloadCustomersJson();
+    }
+  });
+
+  document.getElementById('btn-mismatch-download-json').addEventListener('click', (e) => {
+    e.stopPropagation();
+    handleDownloadCustomersJson();
+    custPopover?.classList.add('hidden');
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!custWrap?.contains(e.target)) {
+      custPopover?.classList.add('hidden');
+    }
+  });
 
   // Customer combobox
   const custInput = document.getElementById('customer-search-input');
@@ -1301,8 +1352,7 @@ function bindEvents() {
     await selectCustomer(code);
   });
 
-  // Download updated customers.json
-  document.getElementById('btn-download-customers-header').addEventListener('click', handleDownloadCustomersJson);
+  // Download updated customers.json (inline inside SKU panel)
   document.getElementById('btn-download-customers-inline').addEventListener('click', handleDownloadCustomersJson);
 
   // Drag & drop + browse file upload
