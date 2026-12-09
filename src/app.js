@@ -421,7 +421,7 @@ function renderCustomerDropdown(query = '') {
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <span class="font-mono font-bold text-navy-900 dark:text-white" dir="ltr">${escapeHtml(customer.code)}</span>
-            <span class="text-slate-700 dark:text-slate-300 font-medium truncate">${escapeHtml(customer.name)}</span>
+            ${customer.name ? `<span class="text-slate-700 dark:text-slate-300 font-medium truncate">${escapeHtml(customer.name)}</span>` : ''}
             ${isLocalOnly ? `<span class="badge-info text-[10px] py-0 px-1.5">${escapeHtml(t('badgeNew'))}</span>` : ''}
           </div>
         </div>
@@ -478,11 +478,13 @@ function syncCustomerUi() {
   syncCustomerSkuDatalist(customer);
 
   if (customer) {
-    inputEl.value = `${customer.code} — ${customer.name}`;
+    inputEl.value = customer.name ? `${customer.code} — ${customer.name}` : customer.code;
     clearBtn.classList.remove('hidden');
     activeCard.classList.remove('hidden');
     document.getElementById('active-customer-code').textContent = customer.code;
-    document.getElementById('active-customer-name').textContent = customer.name;
+    const activeNameEl = document.getElementById('active-customer-name');
+    activeNameEl.textContent = customer.name || '';
+    activeNameEl.classList.toggle('hidden', !customer.name);
 
     const aliasCount = customer.skus.reduce((sum, s) => sum + (s.aliases?.length || 0), 0);
     const ignoredCount = customer.ignoredNames?.length || 0;
@@ -592,7 +594,6 @@ function openEditCustomerModal() {
 
   state.editingCustomerOriginalCode = customer.code;
   document.getElementById('edit-customer-code').value = customer.code;
-  document.getElementById('edit-customer-name').value = customer.name;
   document.getElementById('edit-customer-ignored').value = (customer.ignoredNames || []).join('\n');
 
   const container = document.getElementById('edit-sku-rows-container');
@@ -1586,8 +1587,8 @@ function bindEvents() {
       (c) => c.code.toLowerCase() === origCode.toLowerCase()
     );
     const code = document.getElementById('edit-customer-code').value.trim();
-    const name = document.getElementById('edit-customer-name').value.trim();
-    if (!code || !name) return;
+    const name = origCustomer?.name || '';
+    if (!code) return;
 
     const skus = [];
     const seen = new Set();
@@ -1632,7 +1633,10 @@ function bindEvents() {
   document.getElementById('btn-delete-customer').addEventListener('click', async () => {
     const customer = getSelectedCustomer();
     if (!customer) return;
-    if (!window.confirm(t('confirmDeleteCustomer', { code: customer.code, name: customer.name }))) {
+    const confirmMsg = customer.name
+      ? t('confirmDeleteCustomer', { code: customer.code, name: customer.name })
+      : t('confirmDeleteCustomerCodeOnly', { code: customer.code });
+    if (!window.confirm(confirmMsg)) {
       return;
     }
 
@@ -1659,10 +1663,9 @@ function bindEvents() {
   document.getElementById('new-customer-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const code = document.getElementById('new-customer-code').value.trim();
-    const name = document.getElementById('new-customer-name').value.trim();
     const skusText = document.getElementById('new-customer-skus').value;
 
-    if (!code || !name) return;
+    if (!code) return;
 
     const existing = state.catalog.customers.find((c) => c.code.toLowerCase() === code.toLowerCase());
     if (existing) {
@@ -1676,7 +1679,7 @@ function bindEvents() {
     state.catalog = saveCatalog(
       addCustomerToCatalog(state.catalog, {
         code,
-        name,
+        name: '',
         skus,
         ignoredNames: [],
         nameToSku: {}

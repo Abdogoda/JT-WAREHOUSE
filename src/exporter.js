@@ -181,9 +181,21 @@ export async function generateWarehouseWorkbook({
       }
     }
 
-    // Remove all existing rows below header row 1
-    if (worksheet.rowCount > 1) {
-      worksheet.spliceRows(2, worksheet.rowCount - 1);
+    // Remove all existing rows below header row 1.
+    // Note: ExcelJS's spliceRows(2, rowCount - 1) has a known bug when start + count > _rows.length
+    // where the internal shift loop performs 0 iterations, leaving all template rows intact.
+    // Truncating _rows to length 1 cleanly removes rows 2..N while preserving Row 1 (headers,
+    // styles, comments, column widths, and worksheet properties).
+    if (Array.isArray(worksheet._rows) && worksheet._rows.length > 1) {
+      worksheet._rows.length = 1;
+    }
+    if (worksheet._merges && typeof worksheet._merges === 'object') {
+      for (const key of Object.keys(worksheet._merges)) {
+        const range = worksheet._merges[key];
+        if (range && (range.bottom >= 2 || range.top >= 2)) {
+          delete worksheet._merges[key];
+        }
+      }
     }
   } else {
     // Fallback if templateBuffer is omitted (e.g. isolated unit test)

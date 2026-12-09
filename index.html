@@ -319,15 +319,9 @@
                 <h3 data-i18n="newCustomerFormTitle" class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Add New Customer (Session)</h3>
                 <button type="button" id="btn-cancel-new-customer" data-i18n="btnCancel" class="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white">Cancel</button>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label for="new-customer-code" data-i18n="newCustomerCodeLabel" class="field-label">Customer / Shipper Code *</label>
-                  <input id="new-customer-code" type="text" required data-i18n-placeholder="newCustomerCodePlaceholder" placeholder="e.g. EG01-EG099" class="field-input font-mono text-xs" dir="ltr" />
-                </div>
-                <div>
-                  <label for="new-customer-name" data-i18n="newCustomerNameLabel" class="field-label">Customer Name *</label>
-                  <input id="new-customer-name" type="text" required data-i18n-placeholder="newCustomerNamePlaceholder" placeholder="e.g. Acme Store" class="field-input text-xs" />
-                </div>
+              <div>
+                <label for="new-customer-code" data-i18n="newCustomerCodeLabel" class="field-label">Customer / Shipper Code *</label>
+                <input id="new-customer-code" type="text" required data-i18n-placeholder="newCustomerCodePlaceholder" placeholder="e.g. EG01-EG099" class="field-input font-mono text-xs" dir="ltr" />
               </div>
               <div>
                 <label for="new-customer-skus" data-i18n="newCustomerSkusLabel" class="field-label">Known SKUs (optional — one per line or comma-separated)</label>
@@ -706,15 +700,9 @@
       </div>
 
       <div class="p-5 sm:p-6 overflow-y-auto custom-scrollbar space-y-5">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label for="edit-customer-code" data-i18n="newCustomerCodeLabel" class="field-label">Customer / Shipper Code *</label>
-            <input id="edit-customer-code" type="text" required class="field-input font-mono text-xs" dir="ltr" />
-          </div>
-          <div>
-            <label for="edit-customer-name" data-i18n="newCustomerNameLabel" class="field-label">Customer Name *</label>
-            <input id="edit-customer-name" type="text" required class="field-input text-xs" />
-          </div>
+        <div>
+          <label for="edit-customer-code" data-i18n="newCustomerCodeLabel" class="field-label">Customer / Shipper Code *</label>
+          <input id="edit-customer-code" type="text" required class="field-input font-mono text-xs" dir="ltr" />
         </div>
 
         <div class="space-y-2.5">

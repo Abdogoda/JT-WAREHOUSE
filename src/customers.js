@@ -36,7 +36,7 @@ export function parsePastedSkus(text) {
  */
 export function normalizeCustomerRecord(c) {
   const code = String(c?.code ?? '').trim();
-  const name = String(c?.name ?? code).trim();
+  const name = String(c?.name ?? '').trim();
   const skus = (Array.isArray(c?.skus) ? c.skus : [])
     .map((s) => ({
       sku: String(s?.sku ?? '').trim(),
