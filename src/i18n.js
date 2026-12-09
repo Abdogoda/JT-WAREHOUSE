@@ -131,6 +131,7 @@ export const TRANSLATIONS = {
 
     // Step 2: Upload
     uploadHeading: 'Upload Orders Sheet',
+    uploadLockedNotice: 'Select a customer or add a new one in Step 1 first to upload a sheet.',
     uploadSubtitle: 'Supports J&T VIP (English, Arabic, Chinese) & JMS exports — auto-detected',
     dropZonePromptPrefix: 'Drag & drop your orders file here',
     dropZoneOr: 'or',
@@ -211,6 +212,7 @@ export const TRANSLATIONS = {
     btnDownloadXlsx: 'Download .xlsx',
     btnGeneratingXlsx: 'Generating .xlsx...',
     downloadHintNoRows: 'No valid item rows to export',
+    downloadHintNeedCustomer: 'Select or add a customer in Step 1 before downloading',
     downloadHintBlocked: 'Blocked by {count} error(s) (or enable valid-rows toggle in Settings)',
     downloadHintInvalidEdits: 'Fix {count} empty or invalid row(s) in the table before downloading',
     downloadHintValidOnly: 'Exporting {count} valid rows (skipping errored orders)',
@@ -292,6 +294,7 @@ export const TRANSLATIONS = {
 
     // Toasts
     toastInvalidFile: 'Please upload a valid .xlsx or .xls file',
+    toastSelectCustomerFirst: 'Please select or add a customer in Step 1 first',
     toastMissingCols: 'Required columns missing in sheet',
     toastParsedOk: 'Parsed {count} orders ({type})',
     toastReadFailed: 'Failed to read Excel file',
@@ -449,6 +452,7 @@ export const TRANSLATIONS = {
 
     // Step 2: Upload
     uploadHeading: 'رفع شيت الطلبات',
+    uploadLockedNotice: 'يرجى اختيار عميل أو إضافة عميل جديد في الخطوة 1 أولاً لتفعيل رفع الملف.',
     uploadSubtitle: 'يدعم تصديرات J&T VIP (إنجليزي، عربي، صيني) و JMS — يتم الكشف تلقائياً',
     dropZonePromptPrefix: 'اسحب وأفلت ملف الطلبات هنا',
     dropZoneOr: 'أو',
@@ -529,6 +533,7 @@ export const TRANSLATIONS = {
     btnDownloadXlsx: 'تنزيل .xlsx',
     btnGeneratingXlsx: 'جارٍ إنشاء .xlsx...',
     downloadHintNoRows: 'لا توجد صفوف صالحة للتصدير',
+    downloadHintNeedCustomer: 'يرجى اختيار أو إضافة عميل في الخطوة 1 قبل التنزيل',
     downloadHintBlocked: 'موقوف بسبب {count} خطأ (أو فعّل خيار الصفوف الصالحة من الإعدادات)',
     downloadHintInvalidEdits: 'يُرجى تصحيح {count} صف فارغ أو غير صالح في الجدول قبل التنزيل',
     downloadHintValidOnly: 'تصدير {count} صف صالح (مع تخطي الطلبات المعيبة)',
@@ -609,6 +614,7 @@ export const TRANSLATIONS = {
 
     // Toasts
     toastInvalidFile: 'يُرجى رفع ملف .xlsx أو .xls صالح',
+    toastSelectCustomerFirst: 'يرجى اختيار أو إضافة عميل في الخطوة 1 أولاً',
     toastMissingCols: 'توجد أعمدة مطلوبة مفقودة في الملف',
     toastParsedOk: 'تم تحليل {count} طلب ({type})',
     toastReadFailed: 'فشلت قراءة ملف الإكسل',
@@ -765,6 +771,7 @@ export const TRANSLATIONS = {
 
     // Step 2: Upload
     uploadHeading: '上传订单表格',
+    uploadLockedNotice: '请先在第 1 步选择或新增客户，然后再上传订单表格。',
     uploadSubtitle: '支持 J&T VIP（英文、阿拉伯语、中文）和 JMS 导出表 — 自动识别',
     dropZonePromptPrefix: '将订单文件拖拽到此处',
     dropZoneOr: '或',
@@ -845,6 +852,7 @@ export const TRANSLATIONS = {
     btnDownloadXlsx: '下载 .xlsx',
     btnGeneratingXlsx: '正在生成 .xlsx...',
     downloadHintNoRows: '没有可导出的有效明细行',
+    downloadHintNeedCustomer: '下载前请先在第 1 步选择或新增客户',
     downloadHintBlocked: '存在 {count} 个阻塞错误（或在设置中开启仅导出有效行）',
     downloadHintInvalidEdits: '下载前请修正表格中的 {count} 行无效或空白内容',
     downloadHintValidOnly: '将导出 {count} 条有效行（跳过报错订单）',
@@ -925,6 +933,7 @@ export const TRANSLATIONS = {
 
     // Toasts
     toastInvalidFile: '请上传有效的 .xlsx 或 .xls 文件',
+    toastSelectCustomerFirst: '请先在第 1 步选择或新增客户',
     toastMissingCols: '表格缺少必需列',
     toastParsedOk: '已解析 {count} 条订单（{type}）',
     toastReadFailed: '读取 Excel 文件失败',

@@ -467,6 +467,35 @@ function syncCustomerSkuDatalist(customer) {
     .join('');
 }
 
+function syncUploadGate() {
+  const hasCustomer = Boolean(getSelectedCustomer());
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const notice = document.getElementById('upload-locked-notice');
+
+  if (notice) {
+    notice.classList.toggle('hidden', hasCustomer);
+  }
+  if (fileInput) {
+    fileInput.disabled = !hasCustomer;
+  }
+  if (dropZone) {
+    dropZone.setAttribute('aria-disabled', String(!hasCustomer));
+    dropZone.classList.toggle('opacity-40', !hasCustomer);
+    dropZone.classList.toggle('cursor-pointer', hasCustomer);
+    dropZone.style.cursor = hasCustomer ? '' : 'not-allowed';
+  }
+}
+
+function promptCustomerRequired() {
+  showToast(t('toastSelectCustomerFirst'), 'warning');
+  const custInput = document.getElementById('customer-search-input');
+  if (custInput) {
+    custInput.focus();
+    renderCustomerDropdown(custInput.value);
+  }
+}
+
 function syncCustomerUi() {
   const customer = getSelectedCustomer();
   const inputEl = document.getElementById('customer-search-input');
@@ -476,6 +505,7 @@ function syncCustomerUi() {
   const toggleSkuBtn = document.getElementById('btn-toggle-sku-panel');
 
   syncCustomerSkuDatalist(customer);
+  syncUploadGate();
 
   if (customer) {
     inputEl.value = customer.name ? `${customer.code} — ${customer.name}` : customer.code;
@@ -508,6 +538,9 @@ function syncCustomerUi() {
     clearBtn.classList.add('hidden');
     activeCard.classList.add('hidden');
     skuPanel.classList.add('hidden');
+  }
+  if (state.validation) {
+    updateDownloadButtonState();
   }
 }
 
@@ -628,6 +661,10 @@ function syncSettingsUi() {
 
 async function handleFileUpload(file) {
   if (!file) return;
+  if (!getSelectedCustomer()) {
+    promptCustomerRequired();
+    return;
+  }
   clearFatalError();
 
   const lowerName = file.name.toLowerCase();
@@ -932,7 +969,11 @@ function updateDownloadButtonState() {
   const allowValidOnly = Boolean(state.settings.allowDownloadWithErrors);
   const rowsToExport = allowValidOnly ? v.summary.validItems : v.summary.totalItems;
 
-  if (rowsToExport === 0) {
+  if (!getSelectedCustomer()) {
+    btn.disabled = true;
+    hint.textContent = t('downloadHintNeedCustomer');
+    hint.className = 'text-xs font-medium text-amber-700 dark:text-amber-400';
+  } else if (rowsToExport === 0) {
     btn.disabled = true;
     hint.textContent = t('downloadHintNoRows');
     hint.className = 'text-xs font-medium text-rose-600 dark:text-rose-400';
@@ -1696,14 +1737,25 @@ function bindEvents() {
   // Download updated customers.json (inline inside SKU panel)
   document.getElementById('btn-download-customers-inline').addEventListener('click', handleDownloadCustomersJson);
 
-  // Drag & drop + browse file upload
+  // Drag & drop + browse file upload (gated on selecting/adding a customer first)
   const dropZone = document.getElementById('drop-zone');
   const fileInput = document.getElementById('file-input');
 
-  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('click', (e) => {
+    if (!getSelectedCustomer()) {
+      e.stopPropagation();
+      promptCustomerRequired();
+      return;
+    }
+    fileInput.click();
+  });
   dropZone.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      if (!getSelectedCustomer()) {
+        promptCustomerRequired();
+        return;
+      }
       fileInput.click();
     }
   });
@@ -1718,7 +1770,9 @@ function bindEvents() {
     dropZone.addEventListener(evt, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      dropZone.classList.add('drop-zone-active');
+      if (getSelectedCustomer()) {
+        dropZone.classList.add('drop-zone-active');
+      }
     });
   });
 
@@ -1731,6 +1785,10 @@ function bindEvents() {
   });
 
   dropZone.addEventListener('drop', (e) => {
+    if (!getSelectedCustomer()) {
+      promptCustomerRequired();
+      return;
+    }
     const file = e.dataTransfer?.files?.[0];
     if (file) handleFileUpload(file);
   });
