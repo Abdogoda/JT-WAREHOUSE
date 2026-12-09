@@ -221,6 +221,42 @@ function resolveSkuCandidate(rawSku, customerIndex) {
 }
 
 /**
+ * Resolve a manually entered SKU + quantity for a missing-SKU slot.
+ * If the SKU (or alias) exists in the selected customer's list, normalizes it to canonical casing.
+ */
+function resolveManualItem(manualEntry, customerIndex, rawText, fixKey) {
+  const cleanedSku = String(manualEntry?.sku ?? '').trim();
+  if (!cleanedSku) return null;
+
+  const parsedQty = Number.parseInt(String(manualEntry?.quantity ?? 1), 10);
+  const quantity = Number.isSafeInteger(parsedQty) && parsedQty > 0 ? parsedQty : 1;
+
+  let sku = cleanedSku;
+  let verification = 'manual';
+  let aliasFrom = null;
+
+  if (customerIndex?.hasCustomer) {
+    const lower = cleanedSku.toLowerCase();
+    const canonical = customerIndex.byLower.get(lower);
+    if (canonical) {
+      sku = canonical;
+      verification = 'verified';
+      aliasFrom = canonical.toLowerCase() !== lower ? cleanedSku : null;
+    }
+  }
+
+  return {
+    sku,
+    quantity,
+    verification,
+    aliasFrom,
+    manual: true,
+    fixKey,
+    rawText: rawText || ''
+  };
+}
+
+/**
  * Search a text chunk for any known SKU or alias (longest match first, case-insensitive, token-bounded).
  */
 function findKnownSkuInChunk(chunk, customerIndex) {
@@ -342,11 +378,16 @@ function parseTextChunk(chunk, customerIndex) {
           warnings
         };
       }
+      const suggestedQtyRes = parseQuantityToken(qtyPart);
       return {
         kind: 'error',
         code: 'MISSING_SKU',
         reason: 'Item has no SKU',
-        rawText: chunk
+        rawText: chunk,
+        meta: {
+          itemName: namePart || chunk,
+          suggestedQty: suggestedQtyRes.valid ? suggestedQtyRes.value : 1
+        }
       };
     }
 
@@ -512,7 +553,21 @@ function parseTextChunk(chunk, customerIndex) {
           warnings
         };
       }
-      return { kind: 'error', code: 'MISSING_SKU', reason: 'Item has no SKU', rawText: chunk };
+      const suggestedQtyRes = parseQuantityToken(rawQty);
+      const inferredName =
+        rawQty !== null && rawQty !== ''
+          ? (rightFirstToken === rawQty ? left : leftLastToken === rawQty ? right : chunk).trim() || chunk
+          : chunk;
+      return {
+        kind: 'error',
+        code: 'MISSING_SKU',
+        reason: 'Item has no SKU',
+        rawText: chunk,
+        meta: {
+          itemName: inferredName,
+          suggestedQty: suggestedQtyRes.valid ? suggestedQtyRes.value : 1
+        }
+      };
     }
 
     const qtyRes = parseQuantityToken(rawQty);
@@ -598,14 +653,18 @@ function parseTextChunk(chunk, customerIndex) {
     kind: 'error',
     code: 'MISSING_SKU',
     reason: 'Item has no SKU',
-    rawText: chunk
+    rawText: chunk,
+    meta: {
+      itemName: chunk,
+      suggestedQty: 1
+    }
   };
 }
 
 /**
  * Parse a JMS JSON pickup string. Returns null if JSON parsing fails (triggering text fallback).
  */
-function tryParseJsonItems(rawText, customerIndex) {
+function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus) {
   let parsed;
   try {
     parsed = JSON.parse(rawText);
@@ -621,9 +680,25 @@ function tryParseJsonItems(rawText, customerIndex) {
   const warnings = [];
   const ignored = [];
 
-  for (const entry of list) {
+  for (let idx = 0; idx < list.length; idx++) {
+    const entry = list[idx];
+    const fixKey = `${excelRow}:json:${idx}`;
+
     if (!entry || typeof entry !== 'object') {
-      errors.push({ code: 'MISSING_SKU', reason: 'Invalid JSON item entry', rawText: JSON.stringify(entry) });
+      const rawEntry = JSON.stringify(entry);
+      const manualItem = manualSkus?.[fixKey]
+        ? resolveManualItem(manualSkus[fixKey], customerIndex, rawEntry, fixKey)
+        : null;
+      if (manualItem) {
+        items.push(manualItem);
+      } else {
+        errors.push({
+          code: 'MISSING_SKU',
+          reason: 'Invalid JSON item entry',
+          rawText: rawEntry,
+          meta: { fixKey, itemName: rawEntry, suggestedQty: 1 }
+        });
+      }
       continue;
     }
 
@@ -639,7 +714,24 @@ function tryParseJsonItems(rawText, customerIndex) {
       }
       const mapped = matchNameToSku(rawName, customerIndex);
       if (!mapped) {
-        errors.push({ code: 'MISSING_SKU', reason: 'Item has no SKU', rawText: chunkLabel });
+        const manualItem = manualSkus?.[fixKey]
+          ? resolveManualItem(manualSkus[fixKey], customerIndex, chunkLabel, fixKey)
+          : null;
+        if (manualItem) {
+          items.push(manualItem);
+          continue;
+        }
+        const suggestedQtyRes = parseQuantityToken(rawQty);
+        errors.push({
+          code: 'MISSING_SKU',
+          reason: 'Item has no SKU',
+          rawText: chunkLabel,
+          meta: {
+            fixKey,
+            itemName: rawName || chunkLabel,
+            suggestedQty: suggestedQtyRes.valid ? suggestedQtyRes.value : 1
+          }
+        });
         continue;
       }
       const qtyRes = parseQuantityToken(rawQty);
@@ -705,6 +797,7 @@ export function mergeOrderItems(items) {
     const existing = byLower.get(key);
     if (existing) {
       existing.quantity += item.quantity;
+      if (item.manual) existing.manual = true;
     } else {
       const clone = { ...item };
       byLower.set(key, clone);
@@ -738,29 +831,45 @@ export function parseOrderRow(order, customerIndex, options = {}) {
   const source = pickupRaw ? 'pickup' : remarksRaw ? 'remarks' : null;
   const rawText = pickupRaw || remarksRaw;
 
+  const manualSkus = options.manualSkus || null;
+
   if (!source) {
-    errors.push({
-      code: 'EMPTY_ORDER',
-      reason: 'No items found in pickup information or remarks',
-      rawText: ''
-    });
+    const fixKey = `${order.excelRow}:empty`;
+    const manualItem = manualSkus?.[fixKey]
+      ? resolveManualItem(manualSkus[fixKey], customerIndex, '', fixKey)
+      : null;
+
+    if (manualItem) {
+      items.push(manualItem);
+    } else {
+      errors.push({
+        code: 'EMPTY_ORDER',
+        reason: 'No items found in pickup information or remarks',
+        rawText: '',
+        meta: { fixKey, itemName: '', suggestedQty: 1 }
+      });
+    }
+
+    const outcome =
+      errors.length > 0 ? 'ERROR' : warnings.length > 0 ? 'WARNING' : 'OK';
+
     return {
       excelRow: order.excelRow,
       waybill,
-      source: null,
+      source: manualItem ? 'manual' : null,
       rawText: '',
       items,
       errors,
       warnings,
       ignored,
-      outcome: 'ERROR'
+      outcome
     };
   }
 
   // Try JSON path first when text starts with [ or {
   let handledByJson = false;
   if (rawText.startsWith('[') || rawText.startsWith('{')) {
-    const jsonResult = tryParseJsonItems(rawText, customerIndex);
+    const jsonResult = tryParseJsonItems(rawText, customerIndex, order.excelRow, manualSkus);
     if (jsonResult) {
       handledByJson = true;
       items.push(...jsonResult.items);
@@ -781,13 +890,23 @@ export function parseOrderRow(order, customerIndex, options = {}) {
     const chunks = splitIntoChunks(normalized);
 
     if (chunks.length === 0) {
-      errors.push({
-        code: 'EMPTY_ORDER',
-        reason: 'No items found in pickup information or remarks',
-        rawText
-      });
+      const fixKey = `${order.excelRow}:empty`;
+      const manualItem = manualSkus?.[fixKey]
+        ? resolveManualItem(manualSkus[fixKey], customerIndex, rawText, fixKey)
+        : null;
+      if (manualItem) {
+        items.push(manualItem);
+      } else {
+        errors.push({
+          code: 'EMPTY_ORDER',
+          reason: 'No items found in pickup information or remarks',
+          rawText,
+          meta: { fixKey, itemName: '', suggestedQty: 1 }
+        });
+      }
     } else {
-      for (const chunk of chunks) {
+      for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
+        const chunk = chunks[chunkIdx];
         const res = parseTextChunk(chunk, customerIndex);
         if (res.kind === 'item') {
           items.push(res.item);
@@ -795,7 +914,24 @@ export function parseOrderRow(order, customerIndex, options = {}) {
         } else if (res.kind === 'ignored') {
           ignored.push({ name: res.name, rawText: res.rawText });
         } else if (res.kind === 'error') {
-          errors.push({ code: res.code, reason: res.reason, meta: res.meta, rawText: res.rawText });
+          if (res.code === 'MISSING_SKU') {
+            const fixKey = `${order.excelRow}:chunk:${chunkIdx}`;
+            const manualItem = manualSkus?.[fixKey]
+              ? resolveManualItem(manualSkus[fixKey], customerIndex, res.rawText, fixKey)
+              : null;
+            if (manualItem) {
+              items.push(manualItem);
+            } else {
+              errors.push({
+                code: res.code,
+                reason: res.reason,
+                meta: { ...(res.meta || {}), fixKey },
+                rawText: res.rawText
+              });
+            }
+          } else {
+            errors.push({ code: res.code, reason: res.reason, meta: res.meta, rawText: res.rawText });
+          }
         }
       }
     }
@@ -803,11 +939,20 @@ export function parseOrderRow(order, customerIndex, options = {}) {
 
   // If every chunk in the order was ignored and no items/errors exist, flag empty order
   if (items.length === 0 && errors.length === 0) {
-    errors.push({
-      code: 'EMPTY_ALL_IGNORED',
-      reason: 'No shippable items found (all entries were ignored)',
-      rawText
-    });
+    const fixKey = `${order.excelRow}:ignored`;
+    const manualItem = manualSkus?.[fixKey]
+      ? resolveManualItem(manualSkus[fixKey], customerIndex, rawText, fixKey)
+      : null;
+    if (manualItem) {
+      items.push(manualItem);
+    } else {
+      errors.push({
+        code: 'EMPTY_ALL_IGNORED',
+        reason: 'No shippable items found (all entries were ignored)',
+        rawText,
+        meta: { fixKey, itemName: '', suggestedQty: 1 }
+      });
+    }
   }
 
   const finalItems = options.mergeDuplicateSkus ? mergeOrderItems(items) : items;

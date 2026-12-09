@@ -51,8 +51,16 @@ import {
   triggerFileDownload
 } from './ui.js';
 
-const PAGE_SIZE = 100;
-const PREVIEW_COMPACT_LIMIT = 10;
+const PAGE_SIZE = 200;
+
+function createEmptyTableEdits() {
+  return {
+    overrides: {},
+    deletedKeys: new Set(),
+    addedRows: [],
+    nextAddedId: 1
+  };
+}
 
 const state = {
   headersConfig: null,
@@ -78,14 +86,29 @@ const state = {
   parsedOrders: [],
   validation: null,
 
+  // User-entered manual SKUs for missing-SKU rows (keyed by parser fixKey)
+  manualSkus: {},
+
+  // User inline edits, deletions, and manually added rows in the review table
+  tableEdits: createEmptyTableEdits(),
+
   // UI view state
-  showAllItems: false,
+  showDetailCols: false,
   issuesFilter: 'ALL', // 'ALL' | 'ERROR' | 'WARNING'
   searchQuery: '',
   statusFilter: 'ALL',
   previewPage: 1,
   highlightedCustomerIdx: -1
 };
+
+function hasTableEdits() {
+  const te = state.tableEdits;
+  return (
+    Object.keys(te.overrides).length > 0 ||
+    te.deletedKeys.size > 0 ||
+    te.addedRows.length > 0
+  );
+}
 
 function getSelectedCustomer() {
   if (!state.selectedCustomerCode) return null;
@@ -432,6 +455,18 @@ async function selectCustomer(code) {
   }
 }
 
+function syncCustomerSkuDatalist(customer) {
+  const datalist = document.getElementById('customer-sku-datalist');
+  if (!datalist) return;
+  if (!customer || !customer.skus?.length) {
+    datalist.innerHTML = '';
+    return;
+  }
+  datalist.innerHTML = customer.skus
+    .map((s) => `<option value="${escapeHtml(s.sku)}">${escapeHtml(s.label || s.sku)}</option>`)
+    .join('');
+}
+
 function syncCustomerUi() {
   const customer = getSelectedCustomer();
   const inputEl = document.getElementById('customer-search-input');
@@ -439,6 +474,8 @@ function syncCustomerUi() {
   const activeCard = document.getElementById('selected-customer-card');
   const skuPanel = document.getElementById('sku-reference-panel');
   const toggleSkuBtn = document.getElementById('btn-toggle-sku-panel');
+
+  syncCustomerSkuDatalist(customer);
 
   if (customer) {
     inputEl.value = `${customer.code} — ${customer.name}`;
@@ -620,6 +657,8 @@ async function handleFileUpload(file) {
       state.rawOrders = [];
       state.sheetType = null;
       state.validation = null;
+      state.manualSkus = {};
+      state.tableEdits = createEmptyTableEdits();
       document.getElementById('results-section').classList.add('hidden');
       setFatalError({
         type: 'MISSING_COLS',
@@ -641,8 +680,16 @@ async function handleFileUpload(file) {
     state.sheetName = sheetName;
     state.rawOrders = orders;
     state.sheetType = detectSheetType(headerRes, orders);
-    state.showAllItems = false;
+    state.manualSkus = {};
+    state.tableEdits = createEmptyTableEdits();
+    state.showDetailCols = false;
     state.issuesFilter = 'ALL';
+    state.searchQuery = '';
+    state.statusFilter = 'ALL';
+    const searchInput = document.getElementById('table-search-input');
+    const statusSelect = document.getElementById('status-filter-select');
+    if (searchInput) searchInput.value = '';
+    if (statusSelect) statusSelect.value = 'ALL';
 
     await runParsingPipeline();
     showToast(
@@ -677,30 +724,137 @@ function hideProgress() {
   hideProcessingLoader();
 }
 
-async function runParsingPipeline() {
+async function runParsingPipeline(options = {}) {
   if (state.rawOrders.length === 0) return;
 
+  const silent = Boolean(options.silent);
   const customer = getSelectedCustomer();
-  setProgress(45, t('progressParsing', { count: state.rawOrders.length.toLocaleString() }));
+  if (!silent) {
+    setProgress(45, t('progressParsing', { count: state.rawOrders.length.toLocaleString() }));
+  }
 
   state.parsedOrders = await parseOrdersChunked(
     state.rawOrders,
     customer,
-    { mergeDuplicateSkus: state.settings.mergeDuplicateSkus },
-    (done, total) => {
-      const pct = 45 + (done / total) * 50;
-      setProgress(pct, t('progressParsedCount', { done: done.toLocaleString(), total: total.toLocaleString() }));
-    }
+    {
+      mergeDuplicateSkus: state.settings.mergeDuplicateSkus,
+      manualSkus: state.manualSkus
+    },
+    silent
+      ? null
+      : (done, total) => {
+          const pct = 45 + (done / total) * 50;
+          setProgress(pct, t('progressParsedCount', { done: done.toLocaleString(), total: total.toLocaleString() }));
+        }
   );
 
-  setProgress(98, t('progressValidatingOut'));
+  if (!silent) {
+    setProgress(98, t('progressValidatingOut'));
+  }
   state.validation = validateParsedOrders(state.parsedOrders);
+  applyTableEditsToValidation(state.validation);
   state.previewPage = 1;
 
-  setProgress(100, t('progressDone'));
-  setTimeout(hideProgress, 250);
+  if (!silent) {
+    setProgress(100, t('progressDone'));
+    setTimeout(hideProgress, 250);
+  }
 
   renderResults();
+}
+
+function evaluateRowEditValidity(row) {
+  const waybillInvalid = !String(row.waybill ?? '').trim();
+  const skuInvalid = !String(row.sku ?? '').trim();
+  const rawQtyStr =
+    row.rawQuantity !== undefined
+      ? String(row.rawQuantity).trim()
+      : String(row.quantity ?? '').trim();
+  const parsedQty = Number.parseInt(rawQtyStr, 10);
+  const qtyInvalid = !/^\d+$/.test(rawQtyStr) || !Number.isSafeInteger(parsedQty) || parsedQty <= 0;
+
+  row.quantity = qtyInvalid ? 0 : parsedQty;
+  row.invalidFields = {
+    waybill: waybillInvalid,
+    sku: skuInvalid,
+    quantity: qtyInvalid
+  };
+  row.hasInvalidEdit = waybillInvalid || skuInvalid || qtyInvalid;
+}
+
+function recomputeValidationSummaryFromOutputRows(validation) {
+  if (!validation) return;
+  const rows = validation.outputRows || [];
+  validation.summary.totalItems = rows.length;
+  validation.summary.invalidEditCount = rows.filter((r) => r.hasInvalidEdit).length;
+  validation.summary.validItems = rows.filter((r) => !r.orderHasError && !r.hasInvalidEdit).length;
+  validation.summary.totalQuantity = rows.reduce((sum, r) => sum + (r.quantity > 0 ? r.quantity : 0), 0);
+}
+
+function applyTableEditsToValidation(validation) {
+  if (!validation) return;
+  const te = state.tableEdits;
+
+  const remaining = [];
+  for (const row of validation.outputRows) {
+    if (te.deletedKeys.has(row.rowKey)) continue;
+    const ov = te.overrides[row.rowKey];
+    if (ov) {
+      if (ov.waybill !== undefined) row.waybill = ov.waybill;
+      if (ov.sku !== undefined) row.sku = ov.sku;
+      if (ov.rawQuantity !== undefined) row.rawQuantity = ov.rawQuantity;
+      if (ov.quantity !== undefined) row.quantity = ov.quantity;
+      row.edited = true;
+    }
+    evaluateRowEditValidity(row);
+    if (row.hasInvalidEdit) {
+      row.status = 'ERROR';
+    }
+    remaining.push(row);
+  }
+
+  for (const added of te.addedRows) {
+    const newRow = {
+      rowKey: added.rowKey,
+      excelRow: '—',
+      waybill: added.waybill,
+      sku: added.sku,
+      quantity: added.quantity,
+      rawQuantity: added.rawQuantity,
+      source: 'manual',
+      verification: 'manual',
+      aliasFrom: null,
+      manual: true,
+      added: true,
+      edited: true,
+      fixKey: null,
+      rawText: '',
+      orderHasError: false,
+      status: 'OK'
+    };
+    evaluateRowEditValidity(newRow);
+    if (newRow.hasInvalidEdit) newRow.status = 'ERROR';
+    remaining.push(newRow);
+  }
+
+  validation.outputRows = remaining;
+  recomputeValidationSummaryFromOutputRows(validation);
+}
+
+function syncValidationBadge() {
+  const v = state.validation;
+  const valBadge = document.getElementById('strip-validation-badge');
+  if (!v || !valBadge) return;
+  if (v.summary.errorCount > 0 || (v.summary.invalidEditCount || 0) > 0) {
+    valBadge.className = 'badge-error';
+    valBadge.textContent = t('validationErrors');
+  } else if (v.summary.warningCount > 0) {
+    valBadge.className = 'badge-warn';
+    valBadge.textContent = t('validationWarnings');
+  } else {
+    valBadge.className = 'badge-ok';
+    valBadge.textContent = t('validationPassed');
+  }
 }
 
 /* ============================================================
@@ -719,17 +873,7 @@ function renderResults() {
   animateCountUp(document.getElementById('kpi-orders'), v.summary.totalOrders);
   animateCountUp(document.getElementById('kpi-items'), v.summary.totalItems);
 
-  const valBadge = document.getElementById('strip-validation-badge');
-  if (v.summary.errorCount > 0) {
-    valBadge.className = 'badge-error';
-    valBadge.textContent = t('validationErrors');
-  } else if (v.summary.warningCount > 0) {
-    valBadge.className = 'badge-warn';
-    valBadge.textContent = t('validationWarnings');
-  } else {
-    valBadge.className = 'badge-ok';
-    valBadge.textContent = t('validationPassed');
-  }
+  syncValidationBadge();
 
   // Issues heading & CSV button
   document.getElementById('issues-heading-text').textContent = t('issuesHeading', {
@@ -738,6 +882,7 @@ function renderResults() {
   document.getElementById('btn-export-errors-csv').classList.toggle('hidden', v.issues.length === 0);
 
   syncIssueFilterPills();
+  renderManualSkusPanel();
   renderUnknownSkusPanel();
   renderPreviewTable();
   renderIssuesCards();
@@ -777,10 +922,12 @@ function updateDownloadButtonState() {
   if (!v) return;
 
   if (showAllLabel) {
-    showAllLabel.textContent = state.showAllItems ? t('btnShowFirst10') : t('btnShowAllItems');
+    showAllLabel.textContent = state.showDetailCols ? t('btnHideDetails') : t('btnShowDetails');
   }
 
-  const hasErrors = v.summary.errorCount > 0;
+  const hasParserErrors = v.summary.errorCount > 0;
+  const invalidEditCount = v.summary.invalidEditCount || 0;
+  const hasErrors = hasParserErrors || invalidEditCount > 0;
   const allowValidOnly = Boolean(state.settings.allowDownloadWithErrors);
   const rowsToExport = allowValidOnly ? v.summary.validItems : v.summary.totalItems;
 
@@ -788,7 +935,11 @@ function updateDownloadButtonState() {
     btn.disabled = true;
     hint.textContent = t('downloadHintNoRows');
     hint.className = 'text-xs font-medium text-rose-600 dark:text-rose-400';
-  } else if (hasErrors && !allowValidOnly) {
+  } else if (invalidEditCount > 0 && !allowValidOnly) {
+    btn.disabled = true;
+    hint.textContent = t('downloadHintInvalidEdits', { count: invalidEditCount });
+    hint.className = 'text-xs font-medium text-rose-600 dark:text-rose-400';
+  } else if (hasParserErrors && !allowValidOnly) {
     btn.disabled = true;
     hint.textContent = t('downloadHintBlocked', { count: v.summary.errorCount });
     hint.className = 'text-xs font-medium text-rose-600 dark:text-rose-400';
@@ -822,8 +973,6 @@ function renderUnknownSkusPanel() {
 
 function getFilteredPreviewRows() {
   const rows = state.validation?.outputRows || [];
-  if (!state.showAllItems) return rows;
-
   const q = state.searchQuery.trim().toLowerCase();
   const status = state.statusFilter;
 
@@ -831,103 +980,220 @@ function getFilteredPreviewRows() {
     if (status !== 'ALL' && r.status !== status) return false;
     if (!q) return true;
     return (
-      r.waybill.toLowerCase().includes(q) ||
-      r.sku.toLowerCase().includes(q) ||
-      (r.rawText || '').toLowerCase().includes(q) ||
-      String(r.excelRow).includes(q)
+      String(r.waybill || '').toLowerCase().includes(q) ||
+      String(r.sku || '').toLowerCase().includes(q) ||
+      String(r.rawText || '').toLowerCase().includes(q) ||
+      String(r.excelRow || '').includes(q)
     );
   });
+}
+
+const INVALID_CELL_CLASSES = [
+  'border-brand-300',
+  'ring-2',
+  'ring-brand-300',
+  'dark:ring-brand-700',
+  'bg-rose-50/90',
+  'dark:bg-rose-950/60'
+];
+
+function formatRowStatusBadgeHtml(row) {
+  if (row.status === 'OK') {
+    return `<span class="badge-ok">${escapeHtml(t('badgeOk'))}</span>`;
+  }
+  if (row.status === 'WARNING') {
+    return `<span class="badge-warn">${escapeHtml(t('badgeWarning'))}</span>`;
+  }
+  return `<span class="badge-error">${escapeHtml(t('badgeOrderErr'))}</span>`;
+}
+
+function syncResetTableEditsButton() {
+  const resetBtn = document.getElementById('btn-reset-table-edits');
+  if (!resetBtn) return;
+  resetBtn.classList.toggle('hidden', !hasTableEdits());
 }
 
 function renderPreviewTable() {
   const tbody = document.getElementById('preview-tbody');
   const pagination = document.getElementById('preview-pagination');
   const heading = document.getElementById('preview-heading-text');
-  const searchWrap = document.getElementById('preview-search-wrap');
   const expandedCols = document.querySelectorAll('.expanded-col');
 
   const filtered = getFilteredPreviewRows();
-  const totalCount = state.validation?.outputRows?.length || 0;
 
-  searchWrap.classList.toggle('hidden', !state.showAllItems);
-  expandedCols.forEach((col) => col.classList.toggle('hidden', !state.showAllItems));
+  expandedCols.forEach((col) => col.classList.toggle('hidden', !state.showDetailCols));
+  syncResetTableEditsButton();
 
-  heading.textContent = state.showAllItems
-    ? t('previewAllItems', { count: filtered.length.toLocaleString() })
-    : t('previewFirst10');
+  heading.textContent = t('previewAllItems', { count: filtered.length.toLocaleString() });
 
   if (filtered.length === 0) {
-    const span = state.showAllItems ? 6 : 4;
+    const span = state.showDetailCols ? 7 : 5;
     tbody.innerHTML = `<tr><td colspan="${span}" class="py-8 text-center text-slate-400">${escapeHtml(t('emptyPreviewFilter'))}</td></tr>`;
     pagination.classList.add('hidden');
     return;
   }
 
-  let pageRows;
-  let startIdx = 0;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (state.previewPage > totalPages) state.previewPage = totalPages;
+  const startIdx = (state.previewPage - 1) * PAGE_SIZE;
+  const pageRows = filtered.slice(startIdx, startIdx + PAGE_SIZE);
 
-  if (!state.showAllItems) {
-    pageRows = filtered.slice(0, PREVIEW_COMPACT_LIMIT);
-    pagination.classList.add('hidden');
+  if (totalPages > 1) {
+    pagination.classList.remove('hidden');
+    document.getElementById('preview-page-info').textContent = t('paginationInfo', {
+      start: startIdx + 1,
+      end: Math.min(startIdx + PAGE_SIZE, filtered.length),
+      total: filtered.length.toLocaleString(),
+      page: state.previewPage,
+      pages: totalPages
+    });
+    document.getElementById('btn-prev-page').disabled = state.previewPage <= 1;
+    document.getElementById('btn-next-page').disabled = state.previewPage >= totalPages;
   } else {
-    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-    if (state.previewPage > totalPages) state.previewPage = totalPages;
-    startIdx = (state.previewPage - 1) * PAGE_SIZE;
-    pageRows = filtered.slice(startIdx, startIdx + PAGE_SIZE);
-
-    if (totalPages > 1) {
-      pagination.classList.remove('hidden');
-      document.getElementById('preview-page-info').textContent = t('paginationInfo', {
-        start: startIdx + 1,
-        end: Math.min(startIdx + PAGE_SIZE, filtered.length),
-        total: filtered.length.toLocaleString(),
-        page: state.previewPage,
-        pages: totalPages
-      });
-      document.getElementById('btn-prev-page').disabled = state.previewPage <= 1;
-      document.getElementById('btn-next-page').disabled = state.previewPage >= totalPages;
-    } else {
-      pagination.classList.add('hidden');
-    }
+    pagination.classList.add('hidden');
   }
 
-  const rowsHtml = pageRows
+  const invalidClsStr = INVALID_CELL_CLASSES.join(' ');
+  const waybillPlaceholder = escapeHtml(t('tableWaybillPlaceholder'));
+  const skuPlaceholder = escapeHtml(t('tableSkuPlaceholder'));
+  const deleteAria = escapeHtml(t('ariaDeleteRow'));
+
+  tbody.innerHTML = pageRows
     .map((r, i) => {
       const idxNum = startIdx + i + 1;
-      const statusBadge =
-        r.status === 'OK'
-          ? `<span class="badge-ok">${escapeHtml(t('badgeOk'))}</span>`
-          : r.status === 'WARNING'
-            ? `<span class="badge-warn">${escapeHtml(t('badgeWarning'))}</span>`
-            : `<span class="badge-error">${escapeHtml(t('badgeOrderErr'))}</span>`;
+      const statusBadge = formatRowStatusBadgeHtml(r);
 
       const aliasTag = r.aliasFrom
-        ? `<span class="ms-1 text-[10px] text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-1 py-0.5 rounded font-mono" title="${escapeHtml(t('aliasTooltip', { alias: r.aliasFrom }))}">&larr; ${escapeHtml(r.aliasFrom)}</span>`
+        ? `<span class="text-[10px] text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-1 py-0.5 rounded font-mono" title="${escapeHtml(t('aliasTooltip', { alias: r.aliasFrom }))}">&larr; ${escapeHtml(r.aliasFrom)}</span>`
         : '';
 
+      const manualTag = r.manual
+        ? `<span class="text-[10px] text-emerald-700 dark:text-emerald-200 bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 px-1.5 py-0.5 rounded font-semibold">${escapeHtml(t('badgeManual'))}</span>`
+        : '';
+
+      const badgesRow =
+        aliasTag || manualTag
+          ? `<div class="flex flex-wrap items-center gap-1 mt-1">${aliasTag}${manualTag}</div>`
+          : '';
+
+      const waybillInvalidCls = r.invalidFields?.waybill ? invalidClsStr : '';
+      const skuInvalidCls = r.invalidFields?.sku ? invalidClsStr : '';
+      const qtyInvalidCls = r.invalidFields?.quantity ? invalidClsStr : '';
+      const qtyVal = r.rawQuantity !== undefined ? r.rawQuantity : r.quantity;
+
       return `
-        <tr class="hover:bg-slate-50/90 dark:hover:bg-slate-800/60 transition-colors">
-          <td class="py-2.5 px-3.5 font-mono text-slate-500 dark:text-slate-400">${idxNum}</td>
-          <td class="py-2.5 px-3.5 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap" dir="ltr">${escapeHtml(r.waybill)}</td>
-          <td class="py-2.5 px-3.5 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap" dir="ltr">${escapeHtml(r.sku)}${aliasTag}</td>
-          <td class="py-2.5 px-3.5 font-mono font-bold text-end text-slate-800 dark:text-slate-100">${r.quantity}</td>
+        <tr data-row-key="${escapeHtml(r.rowKey)}" class="hover:bg-slate-50/90 dark:hover:bg-slate-800/60 transition-colors">
+          <td class="py-1.5 px-2.5 font-mono text-slate-500 dark:text-slate-400">${idxNum}</td>
+          <td class="py-1.5 px-2">
+            <input
+              type="text"
+              data-field="waybill"
+              dir="ltr"
+              value="${escapeHtml(r.waybill)}"
+              placeholder="${waybillPlaceholder}"
+              aria-label="${escapeHtml(t('colWaybill'))}"
+              style="min-width: 150px"
+              class="field-input w-full py-1 px-2 rounded-lg font-mono font-semibold text-xs ${waybillInvalidCls}"
+            />
+          </td>
+          <td class="py-1.5 px-2">
+            <input
+              type="text"
+              data-field="sku"
+              list="customer-sku-datalist"
+              dir="ltr"
+              value="${escapeHtml(r.sku)}"
+              placeholder="${skuPlaceholder}"
+              aria-label="${escapeHtml(t('colSku'))}"
+              style="min-width: 120px"
+              class="field-input w-full py-1 px-2 rounded-lg font-mono font-bold text-xs ${skuInvalidCls}"
+            />
+            ${badgesRow}
+          </td>
+          <td class="py-1.5 px-2 text-center">
+            <input
+              type="number"
+              data-field="quantity"
+              min="1"
+              step="1"
+              dir="ltr"
+              value="${escapeHtml(qtyVal)}"
+              aria-label="${escapeHtml(t('colQty'))}"
+              class="field-input w-14 py-1 px-2 rounded-lg font-mono font-bold text-xs text-center ${qtyInvalidCls}"
+            />
+          </td>
           ${
-            state.showAllItems
-              ? `<td class="py-2.5 px-3.5">${statusBadge}</td>
-                 <td class="py-2.5 px-3.5 text-slate-500 dark:text-slate-400 max-w-xs truncate" dir="auto" title="${escapeHtml(r.rawText)}">${escapeHtml(r.rawText)}</td>`
+            state.showDetailCols
+              ? `<td data-role="status-cell" class="py-1.5 px-2.5">${statusBadge}</td>
+                 <td class="py-1.5 px-2.5 text-slate-500 dark:text-slate-400 max-w-xs truncate" dir="auto" title="${escapeHtml(r.rawText)}">${escapeHtml(r.rawText)}</td>`
               : ''
           }
+          <td class="py-1.5 px-2 text-center">
+            <button
+              type="button"
+              data-action="delete-preview-row"
+              aria-label="${deleteAria}"
+              title="${deleteAria}"
+              class="btn-ghost p-1 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </td>
         </tr>
       `;
     })
     .join('');
+}
 
-  const ellipsisRow =
-    !state.showAllItems && totalCount > PREVIEW_COMPACT_LIMIT
-      ? `<tr class="text-slate-400"><td class="py-2 px-3.5">...</td><td class="py-2 px-3.5">...</td><td class="py-2 px-3.5">...</td><td class="py-2 px-3.5 text-end">...</td></tr>`
-      : '';
+const MANUAL_FIXABLE_ERROR_CODES = new Set(['MISSING_SKU', 'EMPTY_ORDER', 'EMPTY_ALL_IGNORED']);
 
-  tbody.innerHTML = rowsHtml + ellipsisRow;
+function normalizeMatchNameKey(name) {
+  return String(name ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function renderManualSkusPanel() {
+  const section = document.getElementById('manual-skus-section');
+  const heading = document.getElementById('manual-skus-heading');
+  const listEl = document.getElementById('manual-skus-list');
+  if (!section || !heading || !listEl) return;
+
+  const entries = Object.entries(state.manualSkus || {});
+  if (entries.length === 0) {
+    section.classList.add('hidden');
+    listEl.innerHTML = '';
+    return;
+  }
+
+  section.classList.remove('hidden');
+  heading.textContent = t('manualSkusTitle', { count: entries.length });
+
+  listEl.innerHTML = entries
+    .map(([fixKey, entry]) => `
+      <div class="rounded-xl bg-white/80 dark:bg-slate-900/50 border border-emerald-200/80 dark:border-emerald-800/60 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+        <div class="min-w-0 flex-1 space-y-0.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-bold text-emerald-700 dark:text-emerald-400">${escapeHtml(t('issueRowLabel', { row: entry.excelRow }))}</span>
+            <span class="text-slate-400">|</span>
+            <span class="font-mono text-slate-700 dark:text-slate-200 truncate" dir="ltr">${escapeHtml(entry.waybill || '—')}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-mono font-bold text-slate-900 dark:text-white" dir="ltr">${escapeHtml(entry.sku)}</span>
+            <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">&times; ${entry.quantity}</span>
+            ${
+              entry.rawText
+                ? `<span class="text-[11px] text-slate-500 dark:text-slate-400 truncate" dir="auto" title="${escapeHtml(entry.rawText)}">${escapeHtml(entry.rawText)}</span>`
+                : ''
+            }
+          </div>
+        </div>
+        <button type="button" data-action="undo-manual-sku" data-fix-key="${escapeHtml(fixKey)}" class="btn-secondary text-[11px] py-1 px-2.5 rounded-lg shrink-0">
+          ${escapeHtml(t('btnUndoManualSku'))}
+        </button>
+      </div>
+    `)
+    .join('');
 }
 
 function renderIssuesCards() {
@@ -949,6 +1215,15 @@ function renderIssuesCards() {
     return;
   }
 
+  // Count how many MISSING_SKU errors share the same normalized product name for bulk-apply option
+  const missingNameCounts = new Map();
+  for (const err of state.validation?.errors || []) {
+    if (err.code !== 'MISSING_SKU' || !err.meta?.fixKey) continue;
+    const key = normalizeMatchNameKey(err.meta?.itemName);
+    if (!key) continue;
+    missingNameCounts.set(key, (missingNameCounts.get(key) || 0) + 1);
+  }
+
   container.innerHTML = filtered
     .map((issue) => {
       const isErr = issue.severity === 'ERROR';
@@ -962,6 +1237,68 @@ function renderIssuesCards() {
 
       const rowColor = isErr ? 'text-brand-700 dark:text-rose-300' : 'text-amber-800 dark:text-amber-300';
       const reasonText = tIssueReason(issue);
+
+      const canFixManually = isErr && MANUAL_FIXABLE_ERROR_CODES.has(issue.code) && Boolean(issue.meta?.fixKey);
+      const fixKey = issue.meta?.fixKey || '';
+      const suggestedQty = issue.meta?.suggestedQty || 1;
+      const itemName = issue.meta?.itemName || '';
+      const itemNameKey = issue.code === 'MISSING_SKU' ? normalizeMatchNameKey(itemName) : '';
+      const matchingCount = itemNameKey ? (missingNameCounts.get(itemNameKey) || 0) : 0;
+
+      const manualFormHtml = canFixManually
+        ? `
+          <form
+            class="manual-sku-form mt-1.5 pt-2 border-t border-rose-200/80 dark:border-rose-800/60 space-y-1.5"
+            data-fix-key="${escapeHtml(fixKey)}"
+            data-excel-row="${escapeHtml(issue.excelRow)}"
+            data-waybill="${escapeHtml(issue.waybill)}"
+            data-raw-text="${escapeHtml(issue.rawText || '')}"
+            data-item-name="${escapeHtml(itemName)}"
+            data-item-name-key="${escapeHtml(itemNameKey)}"
+          >
+            <div class="flex items-center gap-1.5">
+              <input
+                type="text"
+                data-role="manual-sku"
+                list="customer-sku-datalist"
+                dir="ltr"
+                autocomplete="off"
+                aria-label="${escapeHtml(t('manualSkuAria'))}"
+                placeholder="${escapeHtml(t('manualSkuPlaceholder'))}"
+                class="field-input flex-1 min-w-0 py-1.5 px-2.5 font-mono text-xs"
+              />
+              <input
+                type="number"
+                data-role="manual-qty"
+                min="1"
+                step="1"
+                dir="ltr"
+                value="${escapeHtml(suggestedQty)}"
+                aria-label="${escapeHtml(t('manualQtyAria'))}"
+                placeholder="${escapeHtml(t('manualQtyPlaceholder'))}"
+                title="${escapeHtml(t('manualQtyAria'))}"
+                class="field-input w-14 shrink-0 py-1.5 px-2 font-mono text-xs text-center"
+              />
+              <button type="submit" class="btn-primary text-xs py-1.5 px-3 rounded-lg shrink-0">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>${escapeHtml(t('btnAddManualSku'))}</span>
+              </button>
+            </div>
+            ${
+              matchingCount > 1
+                ? `
+                  <label class="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                    <input type="checkbox" data-role="apply-matching" class="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-brand-600 focus:ring-brand-500" />
+                    <span>${escapeHtml(t('manualApplyMatching', { count: matchingCount }))}</span>
+                  </label>
+                `
+                : ''
+            }
+          </form>
+        `
+        : '';
 
       return `
         <div class="${cardCls} flex items-start gap-2.5 text-xs">
@@ -978,6 +1315,7 @@ function renderIssuesCards() {
                 ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 truncate" dir="auto" title="${escapeHtml(issue.rawText)}">${escapeHtml(issue.rawText)}</p>`
                 : ''
             }
+            ${manualFormHtml}
           </div>
         </div>
       `;
@@ -1394,12 +1732,198 @@ function bindEvents() {
     if (file) handleFileUpload(file);
   });
 
-  // Show All Items toggle
+  // Toggle extra detail columns (Status & Original Item Text)
   document.getElementById('btn-toggle-show-all').addEventListener('click', () => {
-    state.showAllItems = !state.showAllItems;
-    state.previewPage = 1;
+    state.showDetailCols = !state.showDetailCols;
     renderPreviewTable();
     updateDownloadButtonState();
+  });
+
+  // Inline editing inside Review Table (live update without losing focus)
+  const previewTbody = document.getElementById('preview-tbody');
+
+  function applyInlineCellChange(input, trimDisplay = false) {
+    const tr = input.closest('tr[data-row-key]');
+    if (!tr || !state.validation) return;
+    const rowKey = tr.dataset.rowKey;
+    const field = input.dataset.field;
+    if (!rowKey || !field) return;
+
+    const row = state.validation.outputRows.find((r) => r.rowKey === rowKey);
+    if (!row) return;
+
+    const rawVal = input.value;
+    const addedEntry = state.tableEdits.addedRows.find((a) => a.rowKey === rowKey);
+
+    if (field === 'waybill' || field === 'sku') {
+      const cleaned = rawVal.trim();
+      if (trimDisplay && rawVal !== cleaned) {
+        input.value = cleaned;
+      }
+      row[field] = cleaned;
+      row.edited = true;
+      if (addedEntry) {
+        addedEntry[field] = cleaned;
+      } else {
+        state.tableEdits.overrides[rowKey] = {
+          ...(state.tableEdits.overrides[rowKey] || {}),
+          [field]: cleaned
+        };
+      }
+    } else if (field === 'quantity') {
+      row.rawQuantity = rawVal;
+      row.edited = true;
+      const parsed = Number.parseInt(rawVal.trim(), 10);
+      const validQty = /^\d+$/.test(rawVal.trim()) && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
+      row.quantity = validQty;
+      if (addedEntry) {
+        addedEntry.rawQuantity = rawVal;
+        addedEntry.quantity = validQty;
+      } else {
+        state.tableEdits.overrides[rowKey] = {
+          ...(state.tableEdits.overrides[rowKey] || {}),
+          rawQuantity: rawVal,
+          quantity: validQty
+        };
+      }
+    }
+
+    evaluateRowEditValidity(row);
+    if (row.hasInvalidEdit) {
+      row.status = 'ERROR';
+    } else if (row.orderHasError) {
+      row.status = 'ERROR';
+    } else if (row.added || row.verification === 'verified' || row.verification === 'manual') {
+      row.status = 'OK';
+    } else {
+      row.status = 'WARNING';
+    }
+
+    const isFieldInvalid = Boolean(row.invalidFields?.[field]);
+    INVALID_CELL_CLASSES.forEach((cls) => input.classList.toggle(cls, isFieldInvalid));
+
+    const statusCell = tr.querySelector('[data-role="status-cell"]');
+    if (statusCell) {
+      statusCell.innerHTML = formatRowStatusBadgeHtml(row);
+    }
+
+    recomputeValidationSummaryFromOutputRows(state.validation);
+    const kpiItemsEl = document.getElementById('kpi-items');
+    if (kpiItemsEl) {
+      kpiItemsEl.textContent = state.validation.summary.totalItems.toLocaleString();
+      kpiItemsEl.dataset.lastVal = String(state.validation.summary.totalItems);
+    }
+    syncResetTableEditsButton();
+    syncValidationBadge();
+    updateDownloadButtonState();
+  }
+
+  previewTbody.addEventListener('input', (e) => {
+    const input = e.target.closest('input[data-field]');
+    if (!input) return;
+    applyInlineCellChange(input, false);
+  });
+
+  previewTbody.addEventListener('change', (e) => {
+    const input = e.target.closest('input[data-field]');
+    if (!input) return;
+    applyInlineCellChange(input, true);
+  });
+
+  previewTbody.addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-action="delete-preview-row"]');
+    if (!delBtn || !state.validation) return;
+    const tr = delBtn.closest('tr[data-row-key]');
+    const rowKey = tr?.dataset.rowKey;
+    if (!rowKey) return;
+
+    const addedIdx = state.tableEdits.addedRows.findIndex((a) => a.rowKey === rowKey);
+    if (addedIdx !== -1) {
+      state.tableEdits.addedRows.splice(addedIdx, 1);
+    } else {
+      state.tableEdits.deletedKeys.add(rowKey);
+      delete state.tableEdits.overrides[rowKey];
+    }
+
+    state.validation.outputRows = state.validation.outputRows.filter((r) => r.rowKey !== rowKey);
+    recomputeValidationSummaryFromOutputRows(state.validation);
+    const kpiItemsEl = document.getElementById('kpi-items');
+    if (kpiItemsEl) {
+      kpiItemsEl.textContent = state.validation.summary.totalItems.toLocaleString();
+      kpiItemsEl.dataset.lastVal = String(state.validation.summary.totalItems);
+    }
+    syncValidationBadge();
+    renderPreviewTable();
+    updateDownloadButtonState();
+    showToast(t('toastTableRowDeleted'), 'info');
+  });
+
+  // Add a brand-new editable row to the review table
+  document.getElementById('btn-add-preview-row').addEventListener('click', () => {
+    if (!state.validation) return;
+    const newRowKey = `added:${state.tableEdits.nextAddedId++}`;
+    const newEntry = {
+      rowKey: newRowKey,
+      waybill: '',
+      sku: '',
+      quantity: 1,
+      rawQuantity: '1'
+    };
+    state.tableEdits.addedRows.push(newEntry);
+
+    const outputRow = {
+      rowKey: newRowKey,
+      excelRow: '—',
+      waybill: '',
+      sku: '',
+      quantity: 1,
+      rawQuantity: '1',
+      source: 'manual',
+      verification: 'manual',
+      aliasFrom: null,
+      manual: true,
+      added: true,
+      edited: true,
+      fixKey: null,
+      rawText: '',
+      orderHasError: false,
+      status: 'ERROR'
+    };
+    evaluateRowEditValidity(outputRow);
+    state.validation.outputRows.push(outputRow);
+    recomputeValidationSummaryFromOutputRows(state.validation);
+
+    // Clear active filters so the newly added row is guaranteed visible
+    state.searchQuery = '';
+    state.statusFilter = 'ALL';
+    const searchInput = document.getElementById('table-search-input');
+    const statusSelect = document.getElementById('status-filter-select');
+    if (searchInput) searchInput.value = '';
+    if (statusSelect) statusSelect.value = 'ALL';
+
+    state.previewPage = Math.max(1, Math.ceil(state.validation.outputRows.length / PAGE_SIZE));
+    const kpiItemsEl = document.getElementById('kpi-items');
+    if (kpiItemsEl) {
+      kpiItemsEl.textContent = state.validation.summary.totalItems.toLocaleString();
+      kpiItemsEl.dataset.lastVal = String(state.validation.summary.totalItems);
+    }
+    syncValidationBadge();
+    renderPreviewTable();
+    updateDownloadButtonState();
+
+    const scrollBox = document.getElementById('preview-table-scroll');
+    if (scrollBox) scrollBox.scrollTop = scrollBox.scrollHeight;
+    const newRowEl = previewTbody.querySelector(`tr[data-row-key="${newRowKey}"] input[data-field="waybill"]`);
+    newRowEl?.focus();
+    showToast(t('toastTableRowAdded'), 'info');
+  });
+
+  // Reset all inline table edits, deletions, and added rows
+  document.getElementById('btn-reset-table-edits').addEventListener('click', async () => {
+    if (!hasTableEdits()) return;
+    state.tableEdits = createEmptyTableEdits();
+    await runParsingPipeline({ silent: true });
+    showToast(t('toastTableEditsReset'), 'info');
   });
 
   // Issues Errors / Warnings filter pills (click active pill again to show ALL)
@@ -1438,6 +1962,98 @@ function bindEvents() {
   document.getElementById('btn-next-page').addEventListener('click', () => {
     state.previewPage++;
     renderPreviewTable();
+  });
+
+  // Manual SKU inline form submission (event delegation inside Issues list)
+  document.getElementById('issues-cards-list').addEventListener('submit', async (e) => {
+    const form = e.target.closest('.manual-sku-form');
+    if (!form) return;
+    e.preventDefault();
+
+    const skuInput = form.querySelector('[data-role="manual-sku"]');
+    const qtyInput = form.querySelector('[data-role="manual-qty"]');
+    const applyAllCheckbox = form.querySelector('[data-role="apply-matching"]');
+
+    const sku = (skuInput?.value || '').trim();
+    if (!sku) {
+      showToast(t('toastManualSkuRequired'), 'warning');
+      skuInput?.focus();
+      return;
+    }
+
+    const qtyRaw = (qtyInput?.value || '').trim();
+    const qty = Number.parseInt(qtyRaw, 10);
+    if (!/^\d+$/.test(qtyRaw) || !Number.isSafeInteger(qty) || qty <= 0) {
+      showToast(t('toastManualQtyInvalid'), 'warning');
+      qtyInput?.focus();
+      return;
+    }
+
+    const fixKey = form.dataset.fixKey;
+    const excelRow = Number(form.dataset.excelRow) || form.dataset.excelRow;
+    const waybill = form.dataset.waybill || '—';
+    const rawText = form.dataset.rawText || '';
+    const itemName = form.dataset.itemName || '';
+    const itemNameKey = form.dataset.itemNameKey || '';
+
+    if (applyAllCheckbox?.checked && itemNameKey && state.validation?.errors?.length) {
+      const matching = state.validation.errors.filter(
+        (err) =>
+          err.code === 'MISSING_SKU' &&
+          err.meta?.fixKey &&
+          normalizeMatchNameKey(err.meta?.itemName) === itemNameKey
+      );
+      for (const m of matching) {
+        const mKey = m.meta.fixKey;
+        state.manualSkus[mKey] = {
+          sku,
+          quantity: mKey === fixKey ? qty : (m.meta?.suggestedQty || 1),
+          excelRow: m.excelRow,
+          waybill: m.waybill || '—',
+          rawText: m.rawText || '',
+          itemName: m.meta?.itemName || ''
+        };
+      }
+      showToast(t('toastManualSkuBulkAdded', { sku, count: matching.length }), 'success');
+    } else {
+      state.manualSkus[fixKey] = {
+        sku,
+        quantity: qty,
+        excelRow,
+        waybill,
+        rawText,
+        itemName
+      };
+      showToast(t('toastManualSkuAdded', { sku, row: excelRow }), 'success');
+    }
+
+    await runParsingPipeline({ silent: true });
+  });
+
+  // Undo individual manually added SKU
+  document.getElementById('manual-skus-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action="undo-manual-sku"]');
+    if (!btn) return;
+    const fixKey = btn.dataset.fixKey;
+    const entry = state.manualSkus[fixKey];
+    if (!entry) return;
+    delete state.manualSkus[fixKey];
+    state.tableEdits.deletedKeys.delete(`manual:${fixKey}`);
+    delete state.tableEdits.overrides[`manual:${fixKey}`];
+    showToast(t('toastManualSkuRemoved', { row: entry.excelRow }), 'info');
+    await runParsingPipeline({ silent: true });
+  });
+
+  // Clear all manually added SKUs
+  document.getElementById('btn-clear-manual-skus').addEventListener('click', async () => {
+    if (Object.keys(state.manualSkus).length === 0) return;
+    for (const fixKey of Object.keys(state.manualSkus)) {
+      state.tableEdits.deletedKeys.delete(`manual:${fixKey}`);
+      delete state.tableEdits.overrides[`manual:${fixKey}`];
+    }
+    state.manualSkus = {};
+    showToast(t('toastManualSkusCleared'), 'info');
+    await runParsingPipeline({ silent: true });
   });
 
   // Unknown SKUs actions

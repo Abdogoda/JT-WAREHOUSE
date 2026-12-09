@@ -80,7 +80,8 @@ export function validateParsedOrders(parsedOrders) {
     else if (orderOutcome === 'WARNING') warningOrderCount++;
     else okOrderCount++;
 
-    for (const item of order.items) {
+    for (let itemIdx = 0; itemIdx < order.items.length; itemIdx++) {
+      const item = order.items[itemIdx];
       if (item.verification === 'unknown' || item.verification === 'unverified') {
         const key = item.sku.toLowerCase();
         if (!unknownSkuMap.has(key)) {
@@ -100,7 +101,10 @@ export function validateParsedOrders(parsedOrders) {
         }
       }
 
+      const rowKey = item.fixKey ? `manual:${item.fixKey}` : `row:${order.excelRow}:${itemIdx}`;
+
       outputRows.push({
+        rowKey,
         excelRow: order.excelRow,
         waybill: order.waybill,
         sku: item.sku,
@@ -108,11 +112,13 @@ export function validateParsedOrders(parsedOrders) {
         source: order.source,
         verification: item.verification,
         aliasFrom: item.aliasFrom || null,
+        manual: Boolean(item.manual),
+        fixKey: item.fixKey || null,
         rawText: item.rawText || order.rawText,
         orderHasError: orderErrors.length > 0,
         status: orderErrors.length > 0
           ? 'ERROR'
-          : (item.verification !== 'verified' || orderWarnings.length > 0 ? 'WARNING' : 'OK')
+          : ((item.verification !== 'verified' && item.verification !== 'manual') || orderWarnings.length > 0 ? 'WARNING' : 'OK')
       });
     }
   }

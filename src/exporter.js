@@ -155,7 +155,7 @@ export async function generateWarehouseWorkbook({
   }
 
   const rowsToWrite = settings?.allowDownloadWithErrors
-    ? outputRows.filter((r) => !r.orderHasError)
+    ? outputRows.filter((r) => !r.orderHasError && !r.hasInvalidEdit)
     : outputRows;
 
   const workbook = new ExcelJS.Workbook();
