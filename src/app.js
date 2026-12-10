@@ -89,6 +89,10 @@ const state = {
   // User-entered manual SKUs for missing-SKU rows (keyed by parser fixKey)
   manualSkus: {},
 
+  // User-discarded parser errors (individual keys or discard-all toggle)
+  discardedErrors: new Set(),
+  discardAllErrors: false,
+
   // User inline edits, deletions, and manually added rows in the review table
   tableEdits: createEmptyTableEdits(),
 
@@ -696,6 +700,8 @@ async function handleFileUpload(file) {
       state.sheetType = null;
       state.validation = null;
       state.manualSkus = {};
+      state.discardedErrors = new Set();
+      state.discardAllErrors = false;
       state.tableEdits = createEmptyTableEdits();
       document.getElementById('results-section').classList.add('hidden');
       setFatalError({
@@ -719,6 +725,8 @@ async function handleFileUpload(file) {
     state.rawOrders = orders;
     state.sheetType = detectSheetType(headerRes, orders);
     state.manualSkus = {};
+    state.discardedErrors = new Set();
+    state.discardAllErrors = false;
     state.tableEdits = createEmptyTableEdits();
     state.showDetailCols = false;
     state.issuesFilter = 'ALL';
@@ -739,6 +747,10 @@ async function handleFileUpload(file) {
     state.rawOrders = [];
     state.sheetType = null;
     state.validation = null;
+    state.manualSkus = {};
+    state.discardedErrors = new Set();
+    state.discardAllErrors = false;
+    state.tableEdits = createEmptyTableEdits();
     document.getElementById('results-section').classList.add('hidden');
     setFatalError({
       titleKey: 'errReadTitle',
@@ -776,7 +788,9 @@ async function runParsingPipeline(options = {}) {
     customer,
     {
       mergeDuplicateSkus: state.settings.mergeDuplicateSkus,
-      manualSkus: state.manualSkus
+      manualSkus: state.manualSkus,
+      discardedErrors: state.discardedErrors,
+      discardAllErrors: state.discardAllErrors
     },
     silent
       ? null
@@ -920,6 +934,7 @@ function renderResults() {
   document.getElementById('btn-export-errors-csv').classList.toggle('hidden', v.issues.length === 0);
 
   syncIssueFilterPills();
+  renderDiscardedErrorsBanner();
   renderManualSkusPanel();
   renderUnknownSkusPanel();
   renderPreviewTable();
@@ -963,13 +978,23 @@ function updateDownloadButtonState() {
     showAllLabel.textContent = state.showDetailCols ? t('btnHideDetails') : t('btnShowDetails');
   }
 
+  const hasCustomer = Boolean(getSelectedCustomer());
   const hasParserErrors = v.summary.errorCount > 0;
   const invalidEditCount = v.summary.invalidEditCount || 0;
   const hasErrors = hasParserErrors || invalidEditCount > 0;
   const allowValidOnly = Boolean(state.settings.allowDownloadWithErrors);
   const rowsToExport = allowValidOnly ? v.summary.validItems : v.summary.totalItems;
 
-  if (!getSelectedCustomer()) {
+  const discardBarBtn = document.getElementById('btn-discard-and-unlock');
+  if (discardBarBtn) {
+    const hasValidRowsToKeep = (v.outputRows || []).some(
+      (r) => !r.hasInvalidEdit && Boolean(String(r.waybill || '').trim())
+    );
+    const showQuickDiscard = hasCustomer && hasErrors && hasValidRowsToKeep && !allowValidOnly;
+    discardBarBtn.classList.toggle('hidden', !showQuickDiscard);
+  }
+
+  if (!hasCustomer) {
     btn.disabled = true;
     hint.textContent = t('downloadHintNeedCustomer');
     hint.className = 'text-xs font-medium text-amber-700 dark:text-amber-400';
@@ -1195,6 +1220,70 @@ function normalizeMatchNameKey(name) {
   return String(name ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+function renderDiscardedErrorsBanner() {
+  const v = state.validation;
+  const discardAllBtn = document.getElementById('btn-discard-all-errors');
+  const banner = document.getElementById('discarded-errors-banner');
+  const textEl = document.getElementById('discarded-errors-text');
+  if (!v) return;
+
+  if (discardAllBtn) {
+    discardAllBtn.classList.toggle('hidden', v.summary.errorCount === 0);
+  }
+
+  const discardedCount = v.summary.discardedErrorCount || 0;
+  if (banner && textEl) {
+    if (discardedCount > 0) {
+      banner.classList.remove('hidden');
+      textEl.textContent = t('discardedErrorsBanner', { count: discardedCount.toLocaleString() });
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+}
+
+async function handleDiscardAllErrors() {
+  if (!state.validation) return;
+  const prevErrorCount =
+    (state.validation.summary.errorCount || 0) +
+    (state.validation.summary.invalidEditCount || 0);
+  if (prevErrorCount === 0) return;
+
+  // Discard all parser errors (missing SKU, empty order, invalid qty, missing waybill)
+  state.discardAllErrors = true;
+
+  // Also discard any blank/invalid inline rows in the review table
+  state.tableEdits.addedRows = state.tableEdits.addedRows.filter((a) => {
+    const qtyStr = String(a.rawQuantity ?? a.quantity ?? '').trim();
+    const qtyNum = Number.parseInt(qtyStr, 10);
+    return (
+      String(a.waybill ?? '').trim().length > 0 &&
+      String(a.sku ?? '').trim().length > 0 &&
+      /^\d+$/.test(qtyStr) &&
+      qtyNum > 0
+    );
+  });
+
+  for (const row of state.validation.outputRows || []) {
+    if (row.hasInvalidEdit && !row.added) {
+      state.tableEdits.deletedKeys.add(row.rowKey);
+      delete state.tableEdits.overrides[row.rowKey];
+    }
+  }
+
+  await runParsingPipeline({ silent: true });
+
+  const validCount = state.validation?.summary?.totalItems || 0;
+  showToast(
+    t('toastDiscardedAllErrors', {
+      count: prevErrorCount.toLocaleString(),
+      valid: validCount.toLocaleString()
+    }),
+    'success',
+    4000
+  );
+}
+
 function renderManualSkusPanel() {
   const section = document.getElementById('manual-skus-section');
   const heading = document.getElementById('manual-skus-heading');
@@ -1281,11 +1370,17 @@ function renderIssuesCards() {
       const reasonText = tIssueReason(issue);
 
       const canFixManually = isErr && MANUAL_FIXABLE_ERROR_CODES.has(issue.code) && Boolean(issue.meta?.fixKey);
+      const errorKey = issue.meta?.errorKey || issue.meta?.fixKey || '';
       const fixKey = issue.meta?.fixKey || '';
       const suggestedQty = issue.meta?.suggestedQty || 1;
       const itemName = issue.meta?.itemName || '';
       const itemNameKey = issue.code === 'MISSING_SKU' ? normalizeMatchNameKey(itemName) : '';
       const matchingCount = itemNameKey ? (missingNameCounts.get(itemNameKey) || 0) : 0;
+
+      const discardBtnHtml =
+        isErr && errorKey
+          ? `<button type="button" data-action="discard-single-error" data-error-key="${escapeHtml(errorKey)}" data-excel-row="${escapeHtml(issue.excelRow)}" class="btn-ghost text-[11px] py-0.5 px-2 text-rose-600 dark:text-rose-400 hover:bg-rose-200/80 dark:hover:bg-rose-950/50 shrink-0">${escapeHtml(t('btnDiscardError'))}</button>`
+          : '';
 
       const manualFormHtml = canFixManually
         ? `
@@ -1346,10 +1441,13 @@ function renderIssuesCards() {
         <div class="${cardCls} flex items-start gap-2.5 text-xs">
           ${iconSvg}
           <div class="min-w-0 flex-1 space-y-0.5">
-            <div class="flex flex-wrap items-center gap-1.5 font-bold">
-              <span class="${rowColor}">${escapeHtml(t('issueRowLabel', { row: issue.excelRow }))}</span>
-              <span class="text-slate-400">|</span>
-              <span class="font-mono text-slate-700 dark:text-slate-200" dir="ltr">${escapeHtml(t('issueWaybillLabel', { waybill: issue.waybill }))}</span>
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 font-bold min-w-0">
+                <span class="${rowColor}">${escapeHtml(t('issueRowLabel', { row: issue.excelRow }))}</span>
+                <span class="text-slate-400">|</span>
+                <span class="font-mono text-slate-700 dark:text-slate-200" dir="ltr">${escapeHtml(t('issueWaybillLabel', { waybill: issue.waybill }))}</span>
+              </div>
+              ${discardBtnHtml}
             </div>
             <p class="text-slate-700 dark:text-slate-200 leading-snug">${escapeHtml(reasonText)}</p>
             ${
@@ -2023,6 +2121,29 @@ function bindEvents() {
   document.getElementById('btn-next-page').addEventListener('click', () => {
     state.previewPage++;
     renderPreviewTable();
+  });
+
+  // Discard All Errors buttons (in Issues panel & bottom action bar) + Restore All
+  document.getElementById('btn-discard-all-errors').addEventListener('click', handleDiscardAllErrors);
+  document.getElementById('btn-discard-and-unlock').addEventListener('click', handleDiscardAllErrors);
+
+  document.getElementById('btn-restore-discarded-errors').addEventListener('click', async () => {
+    state.discardAllErrors = false;
+    state.discardedErrors = new Set();
+    await runParsingPipeline({ silent: true });
+    showToast(t('toastRestoredDiscarded'), 'info');
+  });
+
+  // Discard single error card via event delegation
+  document.getElementById('issues-cards-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action="discard-single-error"]');
+    if (!btn) return;
+    const errorKey = btn.dataset.errorKey;
+    const excelRow = btn.dataset.excelRow;
+    if (!errorKey) return;
+    state.discardedErrors.add(errorKey);
+    await runParsingPipeline({ silent: true });
+    showToast(t('toastDiscardedSingleError', { row: excelRow }), 'info');
   });
 
   // Manual SKU inline form submission (event delegation inside Issues list)

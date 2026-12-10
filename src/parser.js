@@ -664,7 +664,7 @@ function parseTextChunk(chunk, customerIndex) {
 /**
  * Parse a JMS JSON pickup string. Returns null if JSON parsing fails (triggering text fallback).
  */
-function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus) {
+function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus, isDiscarded) {
   let parsed;
   try {
     parsed = JSON.parse(rawText);
@@ -679,6 +679,7 @@ function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus) {
   const errors = [];
   const warnings = [];
   const ignored = [];
+  let discardedCount = 0;
 
   for (let idx = 0; idx < list.length; idx++) {
     const entry = list[idx];
@@ -691,12 +692,14 @@ function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus) {
         : null;
       if (manualItem) {
         items.push(manualItem);
+      } else if (isDiscarded(fixKey)) {
+        discardedCount++;
       } else {
         errors.push({
           code: 'MISSING_SKU',
           reason: 'Invalid JSON item entry',
           rawText: rawEntry,
-          meta: { fixKey, itemName: rawEntry, suggestedQty: 1 }
+          meta: { fixKey, errorKey: fixKey, itemName: rawEntry, suggestedQty: 1 }
         });
       }
       continue;
@@ -721,6 +724,10 @@ function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus) {
           items.push(manualItem);
           continue;
         }
+        if (isDiscarded(fixKey)) {
+          discardedCount++;
+          continue;
+        }
         const suggestedQtyRes = parseQuantityToken(rawQty);
         errors.push({
           code: 'MISSING_SKU',
@@ -728,6 +735,7 @@ function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus) {
           rawText: chunkLabel,
           meta: {
             fixKey,
+            errorKey: fixKey,
             itemName: rawName || chunkLabel,
             suggestedQty: suggestedQtyRes.valid ? suggestedQtyRes.value : 1
           }
@@ -736,7 +744,11 @@ function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus) {
       }
       const qtyRes = parseQuantityToken(rawQty);
       if (!qtyRes.valid) {
-        errors.push({ code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? rawQty }, reason: qtyRes.reason, rawText: chunkLabel });
+        if (isDiscarded(fixKey)) {
+          discardedCount++;
+          continue;
+        }
+        errors.push({ code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? rawQty, errorKey: fixKey }, reason: qtyRes.reason, rawText: chunkLabel });
         continue;
       }
       if (qtyRes.missing) {
@@ -748,7 +760,11 @@ function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus) {
 
     const qtyRes = parseQuantityToken(rawQty);
     if (!qtyRes.valid) {
-      errors.push({ code: 'INVALID_QTY', reason: qtyRes.reason, rawText: chunkLabel });
+      if (isDiscarded(fixKey)) {
+        discardedCount++;
+        continue;
+      }
+      errors.push({ code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? rawQty, errorKey: fixKey }, reason: qtyRes.reason, rawText: chunkLabel });
       continue;
     }
     if (qtyRes.missing) {
@@ -781,7 +797,7 @@ function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus) {
     });
   }
 
-  return { items, errors, warnings, ignored };
+  return { items, errors, warnings, ignored, discardedCount };
 }
 
 /**
@@ -819,19 +835,40 @@ export function parseOrderRow(order, customerIndex, options = {}) {
   const errors = [];
   const warnings = [];
   const ignored = [];
+  let discardedCount = 0;
 
-  if (!waybill) {
-    errors.push({
-      code: 'MISSING_WAYBILL',
-      reason: 'Missing waybill number',
-      rawText: pickupRaw || remarksRaw
-    });
-  }
+  const manualSkus = options.manualSkus || null;
+  const discardedSet = options.discardedErrors || null;
+  const discardAllErrors = Boolean(options.discardAllErrors);
+  const isDiscarded = (key) => Boolean(discardAllErrors || (discardedSet && discardedSet.has(key)));
 
   const source = pickupRaw ? 'pickup' : remarksRaw ? 'remarks' : null;
   const rawText = pickupRaw || remarksRaw;
 
-  const manualSkus = options.manualSkus || null;
+  if (!waybill) {
+    const wbKey = `${order.excelRow}:missing_waybill`;
+    if (isDiscarded(wbKey)) {
+      // Discarding a missing-waybill row drops the entire un-exportable order cleanly
+      return {
+        excelRow: order.excelRow,
+        waybill: '',
+        source: null,
+        rawText,
+        items: [],
+        errors: [],
+        warnings: [],
+        ignored: [],
+        discardedCount: 1,
+        outcome: 'OK'
+      };
+    }
+    errors.push({
+      code: 'MISSING_WAYBILL',
+      reason: 'Missing waybill number',
+      meta: { errorKey: wbKey },
+      rawText: pickupRaw || remarksRaw
+    });
+  }
 
   if (!source) {
     const fixKey = `${order.excelRow}:empty`;
@@ -841,12 +878,14 @@ export function parseOrderRow(order, customerIndex, options = {}) {
 
     if (manualItem) {
       items.push(manualItem);
+    } else if (isDiscarded(fixKey)) {
+      discardedCount++;
     } else {
       errors.push({
         code: 'EMPTY_ORDER',
         reason: 'No items found in pickup information or remarks',
         rawText: '',
-        meta: { fixKey, itemName: '', suggestedQty: 1 }
+        meta: { fixKey, errorKey: fixKey, itemName: '', suggestedQty: 1 }
       });
     }
 
@@ -862,6 +901,7 @@ export function parseOrderRow(order, customerIndex, options = {}) {
       errors,
       warnings,
       ignored,
+      discardedCount,
       outcome
     };
   }
@@ -869,13 +909,14 @@ export function parseOrderRow(order, customerIndex, options = {}) {
   // Try JSON path first when text starts with [ or {
   let handledByJson = false;
   if (rawText.startsWith('[') || rawText.startsWith('{')) {
-    const jsonResult = tryParseJsonItems(rawText, customerIndex, order.excelRow, manualSkus);
+    const jsonResult = tryParseJsonItems(rawText, customerIndex, order.excelRow, manualSkus, isDiscarded);
     if (jsonResult) {
       handledByJson = true;
       items.push(...jsonResult.items);
       errors.push(...jsonResult.errors);
       warnings.push(...jsonResult.warnings);
       ignored.push(...jsonResult.ignored);
+      discardedCount += jsonResult.discardedCount || 0;
     } else {
       warnings.push({
         code: 'MALFORMED_JSON_FALLBACK',
@@ -896,12 +937,14 @@ export function parseOrderRow(order, customerIndex, options = {}) {
         : null;
       if (manualItem) {
         items.push(manualItem);
+      } else if (isDiscarded(fixKey)) {
+        discardedCount++;
       } else {
         errors.push({
           code: 'EMPTY_ORDER',
           reason: 'No items found in pickup information or remarks',
           rawText,
-          meta: { fixKey, itemName: '', suggestedQty: 1 }
+          meta: { fixKey, errorKey: fixKey, itemName: '', suggestedQty: 1 }
         });
       }
     } else {
@@ -914,43 +957,54 @@ export function parseOrderRow(order, customerIndex, options = {}) {
         } else if (res.kind === 'ignored') {
           ignored.push({ name: res.name, rawText: res.rawText });
         } else if (res.kind === 'error') {
+          const errorKey = `${order.excelRow}:chunk:${chunkIdx}`;
           if (res.code === 'MISSING_SKU') {
-            const fixKey = `${order.excelRow}:chunk:${chunkIdx}`;
-            const manualItem = manualSkus?.[fixKey]
-              ? resolveManualItem(manualSkus[fixKey], customerIndex, res.rawText, fixKey)
+            const manualItem = manualSkus?.[errorKey]
+              ? resolveManualItem(manualSkus[errorKey], customerIndex, res.rawText, errorKey)
               : null;
             if (manualItem) {
               items.push(manualItem);
+            } else if (isDiscarded(errorKey)) {
+              discardedCount++;
             } else {
               errors.push({
                 code: res.code,
                 reason: res.reason,
-                meta: { ...(res.meta || {}), fixKey },
+                meta: { ...(res.meta || {}), fixKey: errorKey, errorKey },
                 rawText: res.rawText
               });
             }
+          } else if (isDiscarded(errorKey)) {
+            discardedCount++;
           } else {
-            errors.push({ code: res.code, reason: res.reason, meta: res.meta, rawText: res.rawText });
+            errors.push({
+              code: res.code,
+              reason: res.reason,
+              meta: { ...(res.meta || {}), errorKey },
+              rawText: res.rawText
+            });
           }
         }
       }
     }
   }
 
-  // If every chunk in the order was ignored and no items/errors exist, flag empty order
-  if (items.length === 0 && errors.length === 0) {
+  // If every chunk in the order was ignored and no items/errors/discards exist, flag empty order
+  if (items.length === 0 && errors.length === 0 && discardedCount === 0) {
     const fixKey = `${order.excelRow}:ignored`;
     const manualItem = manualSkus?.[fixKey]
       ? resolveManualItem(manualSkus[fixKey], customerIndex, rawText, fixKey)
       : null;
     if (manualItem) {
       items.push(manualItem);
+    } else if (isDiscarded(fixKey)) {
+      discardedCount++;
     } else {
       errors.push({
         code: 'EMPTY_ALL_IGNORED',
         reason: 'No shippable items found (all entries were ignored)',
         rawText,
-        meta: { fixKey, itemName: '', suggestedQty: 1 }
+        meta: { fixKey, errorKey: fixKey, itemName: '', suggestedQty: 1 }
       });
     }
   }
@@ -969,6 +1023,7 @@ export function parseOrderRow(order, customerIndex, options = {}) {
     errors,
     warnings,
     ignored,
+    discardedCount,
     outcome
   };
 }

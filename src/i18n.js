@@ -241,6 +241,11 @@ export const TRANSLATIONS = {
     manualSkusTitle: 'Manually Added SKUs ({count})',
     btnClearManualSkus: 'Clear All',
     btnUndoManualSku: 'Undo',
+    btnDiscardAllErrors: 'Discard All Errors',
+    btnDiscardError: 'Discard',
+    btnDiscardErrorsKeepValid: 'Discard Errors & Keep Valid',
+    discardedErrorsBanner: '{count} error/missing row(s) discarded',
+    btnRestoreDiscarded: 'Restore All',
 
     // Review workspace tabs, filters, tables
     tabPreview: 'Preview Items',
@@ -323,6 +328,9 @@ export const TRANSLATIONS = {
     toastTableRowAdded: 'Added a new row to the table',
     toastTableRowDeleted: 'Removed row from table',
     toastTableEditsReset: 'Table edits reset to original parsed data',
+    toastDiscardedSingleError: 'Discarded error on Row {row}',
+    toastDiscardedAllErrors: 'Discarded {count} error(s) — {valid} valid row(s) ready to download',
+    toastRestoredDiscarded: 'Restored all discarded errors',
 
     // Footer
     footerBrand: '© J&T Express — Warehouse Outbound Converter',
@@ -562,6 +570,11 @@ export const TRANSLATIONS = {
     manualSkusTitle: 'رموز SKU المضافة يدوياً ({count})',
     btnClearManualSkus: 'مسح الكل',
     btnUndoManualSku: 'تراجع',
+    btnDiscardAllErrors: 'تجاهل كل الأخطاء',
+    btnDiscardError: 'تجاهل',
+    btnDiscardErrorsKeepValid: 'تجاهل الأخطاء وإبقاء الصحيح',
+    discardedErrorsBanner: 'تم تجاهل {count} صف مفقود أو به خطأ',
+    btnRestoreDiscarded: 'استعادة الكل',
 
     // Review workspace tabs, filters, tables
     tabPreview: 'معاينة الأصناف',
@@ -643,6 +656,9 @@ export const TRANSLATIONS = {
     toastTableRowAdded: 'تمت إضافة صف جديد إلى الجدول',
     toastTableRowDeleted: 'تم حذف الصف من الجدول',
     toastTableEditsReset: 'تمت إعادة الجدول إلى البيانات الأصلية',
+    toastDiscardedSingleError: 'تم تجاهل الخطأ في الصف {row}',
+    toastDiscardedAllErrors: 'تم تجاهل {count} خطأ — جاهز لتنزيل {valid} صف صحيح',
+    toastRestoredDiscarded: 'تمت استعادة جميع الأخطاء المتجاهلة',
 
     footerBrand: '© J&T Express — محوّل أوامر الصرف للمستودع',
     footerNote: 'تتم معالجة جميع ملفات إكسل محلياً بالكامل داخل المتصفح. لا يتم رفع أو حفظ أي بيانات طلبات على أي خادم.'
@@ -881,6 +897,11 @@ export const TRANSLATIONS = {
     manualSkusTitle: '已手动添加的 SKU（{count}）',
     btnClearManualSkus: '全部清除',
     btnUndoManualSku: '撤销',
+    btnDiscardAllErrors: '忽略全部错误',
+    btnDiscardError: '忽略',
+    btnDiscardErrorsKeepValid: '忽略错误并保留有效行',
+    discardedErrorsBanner: '已忽略 {count} 条错误/缺失记录',
+    btnRestoreDiscarded: '全部恢复',
 
     // Review workspace tabs, filters, tables
     tabPreview: '明细预览',
@@ -962,6 +983,9 @@ export const TRANSLATIONS = {
     toastTableRowAdded: '已在表格中添加新行',
     toastTableRowDeleted: '已从表格中删除该行',
     toastTableEditsReset: '已将表格恢复为原始解析数据',
+    toastDiscardedSingleError: '已忽略第 {row} 行的错误',
+    toastDiscardedAllErrors: '已忽略 {count} 条错误 — 共 {valid} 行有效记录可下载',
+    toastRestoredDiscarded: '已恢复所有被忽略的错误',
 
     footerBrand: '© J&T Express — 仓库出库单转换工具',
     footerNote: '所有 Excel 处理均 100% 在浏览器本地完成，不会向任何服务器上传或保存订单数据。'

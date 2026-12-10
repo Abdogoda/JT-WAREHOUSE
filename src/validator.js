@@ -18,6 +18,7 @@ export function validateParsedOrders(parsedOrders) {
   let warningOrderCount = 0;
   let errorOrderCount = 0;
   let ignoredItemCount = 0;
+  let discardedErrorCount = 0;
 
   // First pass: detect duplicate waybills across the sheet
   for (const order of parsedOrders) {
@@ -34,6 +35,7 @@ export function validateParsedOrders(parsedOrders) {
     const orderWarnings = [...order.warnings];
     const orderErrors = [...order.errors];
     ignoredItemCount += order.ignored?.length || 0;
+    discardedErrorCount += order.discardedCount || 0;
 
     if (order.waybill) {
       const occurrences = waybillRowsMap.get(order.waybill.toLowerCase()) || [];
@@ -136,7 +138,8 @@ export function validateParsedOrders(parsedOrders) {
     warningCount: warnings.length,
     errorCount: errors.length,
     unknownSkuCount: unknownSkus.length,
-    ignoredItemCount
+    ignoredItemCount,
+    discardedErrorCount
   };
 
   return {
