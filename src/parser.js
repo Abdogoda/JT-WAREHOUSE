@@ -326,9 +326,16 @@ export function splitIntoChunks(normalizedText) {
     }
 
     // Check comma separation when multiple comma-separated segments each contain '*'
-    if (part.includes(',')) {
-      const commaParts = part.split(',').map((s) => s.trim()).filter(Boolean);
+    if (part.includes(',') || part.includes('،')) {
+      const commaParts = part.split(/[,،]/).map((s) => s.trim()).filter(Boolean);
       if (commaParts.length >= 2 && commaParts.every((p) => p.includes('*'))) {
+        for (const cp of commaParts) {
+          splitSpaceSeparatedTokens(cp, chunks);
+        }
+        continue;
+      }
+      // Fallback when no '*' is present: comma-separated segments each containing '+'
+      if (!part.includes('*') && commaParts.length >= 2 && commaParts.every((p) => p.includes('+'))) {
         for (const cp of commaParts) {
           splitSpaceSeparatedTokens(cp, chunks);
         }
@@ -345,6 +352,7 @@ export function splitIntoChunks(normalizedText) {
  * Inside a chunk (especially Remarks or compact pickup text), split multiple
  * "SKU*qty" (or "qty*SKU") pairs separated by spaces or item delimiters
  * such as '-', '–', '—', '+', '/', '&', ',', '،' when 2+ pairs cover the chunk.
+ * If no '*' is present, falls back to splitting multiple "SKU+qty" / "qty+SKU" pairs.
  */
 function splitSpaceSeparatedTokens(chunk, out) {
   const sepOnlyRe = /^[\s\-–—+/&,،]*$/;
@@ -370,6 +378,35 @@ function splitSpaceSeparatedTokens(chunk, out) {
         out.push(`${m[2]}*${m[1]}`);
       }
       return;
+    }
+  }
+
+  // Fallback when no '*' is present: split 2+ "SKU+qty" or "qty+SKU" pairs separated by spaces / '-', '/', '&', ','
+  if (!chunk.includes('*') && chunk.includes('+')) {
+    const plusSepOnlyRe = /^[\s\-–—/&,،]*$/;
+
+    const plusPairRe = /([^\s*+,;|/&،–—-][^\s*+,;|/&،]*)\s*\+\s*(\d+(?:\.\d+)?)/g;
+    const plusMatches = [...chunk.matchAll(plusPairRe)];
+    if (plusMatches.length >= 2) {
+      const remainder = chunk.replace(plusPairRe, '').trim();
+      if (plusSepOnlyRe.test(remainder)) {
+        for (const m of plusMatches) {
+          out.push(`${m[1]}+${m[2]}`);
+        }
+        return;
+      }
+    }
+
+    const revPlusPairRe = /(\d+(?:\.\d+)?)\s*\+\s*([A-Za-z0-9][A-Za-z0-9._-]*)/g;
+    const revPlusMatches = [...chunk.matchAll(revPlusPairRe)];
+    if (revPlusMatches.length >= 2) {
+      const remainder = chunk.replace(revPlusPairRe, '').trim();
+      if (plusSepOnlyRe.test(remainder)) {
+        for (const m of revPlusMatches) {
+          out.push(`${m[2]}+${m[1]}`);
+        }
+        return;
+      }
     }
   }
 
@@ -544,6 +581,20 @@ function parseTextChunk(chunk, customerIndex) {
         : left;
       const numToken = otherSide.split(/\s+/)[0] || '';
       qtyRes = parseQuantityToken(numToken);
+    } else if (!chunk.includes('*') && chunk.includes('+')) {
+      // Fallback when no '*' is found: look for "+ <qty>" or "<qty> +"
+      const afterPlus = /^\s*\+\s*([+-]?\d+(?:\.\d+)?)(?=\s|$)/.exec(after);
+      const beforePlus = /(?:^|\s)([+-]?\d+(?:\.\d+)?)\s*\+\s*$/.exec(before);
+      const trailingPlus = /\+\s*([+-]?\d+(?:\.\d+)?)\s*$/.exec(after);
+      if (afterPlus) {
+        qtyRes = parseQuantityToken(afterPlus[1]);
+      } else if (beforePlus) {
+        qtyRes = parseQuantityToken(beforePlus[1]);
+      } else if (trailingPlus) {
+        qtyRes = parseQuantityToken(trailingPlus[1]);
+      } else {
+        qtyRes = { valid: true, missing: true, value: 1 };
+      }
     } else {
       qtyRes = { valid: true, missing: true, value: 1 };
     }
@@ -688,7 +739,164 @@ function parseTextChunk(chunk, customerIndex) {
     };
   }
 
-  // --- 4. 1-part chunk (no '*' separator) ---
+  // --- 3b. '+' fallback when no '*' separator is present (e.g., "otaderol plus+3", "SKU+2", "3+SKU", "name + 2 + SKU") ---
+  if (chunk.includes('+')) {
+    const plusParts = chunk.split('+').map((s) => s.trim());
+    const numLikeRe = /^[+-]?\d+(?:\.\d+)?$/;
+
+    // 3-part '+' structure: "name + qty + code" when qty slot is numeric
+    if (plusParts.length >= 3) {
+      const namePart = plusParts.slice(0, -2).join(' + ').trim();
+      const qtyPart = plusParts[plusParts.length - 2];
+      const codePart = plusParts[plusParts.length - 1];
+      if (numLikeRe.test(qtyPart)) {
+        if (!codePart) {
+          if (isIgnoredName(namePart, customerIndex)) {
+            return { kind: 'ignored', name: namePart, rawText: chunk };
+          }
+          const mapped = matchNameToSku(namePart, customerIndex);
+          if (mapped) {
+            const qtyRes = parseQuantityToken(qtyPart);
+            if (!qtyRes.valid) {
+              return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? qtyPart, suggestedSku: mapped, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunk };
+            }
+            return {
+              kind: 'item',
+              item: { sku: mapped, quantity: qtyRes.value, verification: 'verified', rawText: chunk },
+              warnings: []
+            };
+          }
+          const suggestedQtyRes = parseQuantityToken(qtyPart);
+          return {
+            kind: 'error',
+            code: 'MISSING_SKU',
+            reason: 'Item has no SKU',
+            rawText: chunk,
+            meta: { itemName: namePart || chunk, suggestedQty: suggestedQtyRes.valid ? suggestedQtyRes.value : 1 }
+          };
+        }
+
+        const qtyRes = parseQuantityToken(qtyPart);
+        if (!qtyRes.valid) {
+          const knownInCode = findKnownSkuInChunk(codePart, customerIndex);
+          const suggestedSku = knownInCode ? knownInCode.canonicalSku : codePart;
+          return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? qtyPart, suggestedSku, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunk };
+        }
+        const knownInCode = findKnownSkuInChunk(codePart, customerIndex);
+        const resolved = knownInCode
+          ? { sku: knownInCode.canonicalSku, verification: 'verified', aliasFrom: knownInCode.isAlias ? knownInCode.matchedText : null }
+          : resolveSkuCandidate(codePart, customerIndex);
+        const warnings = [];
+        if (resolved.verification === 'unknown') {
+          warnings.push({ code: 'UNKNOWN_SKU', sku: resolved.sku, reason: `SKU "${resolved.sku}" is not in the customer's SKU list`, rawText: chunk });
+        } else if (resolved.verification === 'unverified') {
+          warnings.push({ code: 'UNVERIFIED_SKU', sku: resolved.sku, reason: `SKU "${resolved.sku}" is unverified (no customer SKU list)`, rawText: chunk });
+        }
+        return {
+          kind: 'item',
+          item: { sku: resolved.sku, quantity: qtyRes.value, verification: resolved.verification, aliasFrom: resolved.aliasFrom || null, rawText: chunk },
+          warnings
+        };
+      }
+    }
+
+    // 2-part '+' structure: "SKU/name + qty" or "qty + SKU/name"
+    if (plusParts.length === 2) {
+      const [left, right] = plusParts;
+      const rightFirstToken = (right.split(/\s+/)[0] || '').trim();
+      const leftLastToken = (left.split(/\s+/).pop() || '').trim();
+
+      let skuSide = '';
+      let attachSide = 'end';
+      let rawQty = null;
+
+      if (rightFirstToken && numLikeRe.test(rightFirstToken)) {
+        rawQty = rightFirstToken;
+        skuSide = left;
+        attachSide = 'end';
+      } else if (leftLastToken && numLikeRe.test(leftLastToken)) {
+        rawQty = leftLastToken;
+        skuSide = right;
+        attachSide = 'start';
+      }
+
+      if (rawQty !== null && skuSide) {
+        if (isIgnoredName(skuSide, customerIndex)) {
+          return { kind: 'ignored', name: skuSide, rawText: chunk };
+        }
+        const mapped = matchNameToSku(skuSide, customerIndex);
+        if (mapped) {
+          const qtyRes = parseQuantityToken(rawQty);
+          if (!qtyRes.valid) {
+            return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? rawQty, suggestedSku: mapped, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunk };
+          }
+          return {
+            kind: 'item',
+            item: { sku: mapped, quantity: qtyRes.value, verification: 'verified', rawText: chunk },
+            warnings: []
+          };
+        }
+
+        let rawSku = '';
+        if (NON_LATIN_SCRIPT_RE.test(skuSide)) {
+          rawSku = extractAttachedCodeToken(skuSide, attachSide);
+        } else {
+          const cleanedSide = skuSide.replace(/\s+/g, ' ').trim();
+          const words = cleanedSide.split(' ').filter(Boolean);
+          if (words.length === 1) {
+            rawSku = extractAttachedCodeToken(cleanedSide, attachSide);
+          } else if (words.length > 1) {
+            const edgeToken = extractAttachedCodeToken(cleanedSide, attachSide);
+            // If the edge token looks like an explicit alphanumeric/hyphen code (e.g. "Classic T-Shirt HM585"), take it;
+            // otherwise keep the full Latin phrase as the SKU (e.g. "otaderol plus")
+            if (edgeToken && /[\d-]/.test(edgeToken)) {
+              rawSku = edgeToken;
+            } else if (/^[A-Za-z0-9][A-Za-z0-9 ._-]*$/.test(cleanedSide)) {
+              rawSku = cleanedSide;
+            }
+          }
+        }
+
+        if (!rawSku) {
+          const suggestedQtyRes = parseQuantityToken(rawQty);
+          return {
+            kind: 'error',
+            code: 'MISSING_SKU',
+            reason: 'Item has no SKU',
+            rawText: chunk,
+            meta: { itemName: skuSide, suggestedQty: suggestedQtyRes.valid ? suggestedQtyRes.value : 1 }
+          };
+        }
+
+        const qtyRes = parseQuantityToken(rawQty);
+        if (!qtyRes.valid) {
+          return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? rawQty, suggestedSku: rawSku, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunk };
+        }
+
+        const resolved = resolveSkuCandidate(rawSku, customerIndex);
+        const warnings = [];
+        if (resolved.verification === 'unknown') {
+          warnings.push({ code: 'UNKNOWN_SKU', sku: resolved.sku, reason: `SKU "${resolved.sku}" is not in the customer's SKU list`, rawText: chunk });
+        } else if (resolved.verification === 'unverified') {
+          warnings.push({ code: 'UNVERIFIED_SKU', sku: resolved.sku, reason: `SKU "${resolved.sku}" is unverified (no customer SKU list)`, rawText: chunk });
+        }
+
+        return {
+          kind: 'item',
+          item: {
+            sku: resolved.sku,
+            quantity: qtyRes.value,
+            verification: resolved.verification,
+            aliasFrom: resolved.aliasFrom || null,
+            rawText: chunk
+          },
+          warnings
+        };
+      }
+    }
+  }
+
+  // --- 4. 1-part chunk (no '*' or '+' separator) ---
   if (isIgnoredName(chunk, customerIndex)) {
     return { kind: 'ignored', name: chunk, rawText: chunk };
   }

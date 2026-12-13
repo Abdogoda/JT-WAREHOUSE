@@ -229,9 +229,106 @@ function renderAllForLanguage() {
   renderCatalogMismatchBanner();
   syncCustomerUi();
   renderFatalErrorBanner();
+  renderHelpGuide();
   if (state.validation) {
     renderResults();
   }
+}
+
+/* ============================================================
+   Floating Help Rabbit Guide & Video Walkthrough Modal
+   ============================================================ */
+
+let helpLocalVideoUrl = null;
+let helpLocalVideoName = '';
+let helpVideoChecked = false;
+
+function renderHelpGuide() {
+  const dict = TRANSLATIONS[getLang()] || TRANSLATIONS.en;
+  const steps = dict.helpSteps || TRANSLATIONS.en.helpSteps || [];
+  const formats = dict.helpFormatExamples || TRANSLATIONS.en.helpFormatExamples || [];
+
+  const stepsEl = document.getElementById('help-steps-list');
+  if (stepsEl) {
+    stepsEl.innerHTML = steps
+      .map(
+        (step, idx) => `
+        <div class="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-800/60 p-4 space-y-2">
+          <div class="flex items-start gap-2.5">
+            <span class="step-num-circle mt-0.5">${idx + 1}</span>
+            <div class="min-w-0 flex-1 space-y-1">
+              <h4 class="text-sm font-bold text-slate-900 dark:text-white leading-snug">${escapeHtml(step.title)}</h4>
+              <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${escapeHtml(step.summary)}</p>
+            </div>
+          </div>
+          <ul class="space-y-1.5 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60 text-xs text-slate-700 dark:text-slate-200">
+            ${(step.bullets || [])
+              .map(
+                (b) => `
+                <li class="flex items-start gap-2 leading-relaxed">
+                  <span class="w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400 shrink-0" style="margin-top: 0.45rem;"></span>
+                  <span>${escapeHtml(b)}</span>
+                </li>
+              `
+              )
+              .join('')}
+          </ul>
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  const formatsEl = document.getElementById('help-formats-list');
+  if (formatsEl) {
+    formatsEl.innerHTML = formats
+      .map(
+        (f) => `
+        <div class="rounded-xl bg-white/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-700/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(f.label)}</span>
+          <code dir="ltr" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-brand-700 dark:text-brand-300 break-words">${escapeHtml(f.example)}</code>
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  const videoSubEl = document.getElementById('help-video-subtitle');
+  if (videoSubEl && helpLocalVideoName) {
+    videoSubEl.textContent = t('helpVideoLoadedLocal', { file: helpLocalVideoName });
+  }
+}
+
+function setHelpVideoVisible(hasVideo) {
+  const playerWrap = document.getElementById('help-video-player-wrap');
+  const placeholder = document.getElementById('help-video-placeholder');
+  playerWrap?.classList.toggle('hidden', !hasVideo);
+  placeholder?.classList.toggle('hidden', hasVideo);
+}
+
+async function checkHelpVideoAvailability() {
+  if (helpLocalVideoUrl || helpVideoChecked) return;
+  helpVideoChecked = true;
+
+  const video = document.getElementById('help-tutorial-video');
+  if (!video) return;
+
+  const candidates = ['./video/tutorial.mp4', './video/tutorial.webm', './tutorial.mp4', './tutorial.webm'];
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && !ct.includes('text/html')) {
+        video.src = url;
+        video.load();
+        setHelpVideoVisible(true);
+        return;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  setHelpVideoVisible(false);
 }
 
 /* ============================================================
@@ -249,9 +346,13 @@ function closeModal(modalId) {
   const el = document.getElementById(modalId);
   if (!el) return;
   el.classList.add('hidden');
+  if (modalId === 'help-modal') {
+    document.getElementById('help-tutorial-video')?.pause();
+  }
   const anyOpen =
     !document.getElementById('settings-modal').classList.contains('hidden') ||
-    !document.getElementById('edit-customer-modal').classList.contains('hidden');
+    !document.getElementById('edit-customer-modal').classList.contains('hidden') ||
+    !document.getElementById('help-modal')?.classList.contains('hidden');
   if (!anyOpen) {
     document.body.classList.remove('overflow-hidden');
   }
@@ -1769,6 +1870,49 @@ function bindEvents() {
     if (e.key === 'Escape') {
       closeModal('settings-modal');
       closeModal('edit-customer-modal');
+      closeModal('help-modal');
+    }
+  });
+
+  // Floating Help Rabbit & Step-by-Step Guide Modal
+  const openHelpGuide = () => {
+    renderHelpGuide();
+    openModal('help-modal');
+    checkHelpVideoAvailability();
+  };
+  document.getElementById('btn-help-rabbit')?.addEventListener('click', openHelpGuide);
+  document.getElementById('btn-close-help')?.addEventListener('click', () => closeModal('help-modal'));
+  document.getElementById('btn-help-done')?.addEventListener('click', () => closeModal('help-modal'));
+  document.getElementById('help-modal-backdrop')?.addEventListener('click', () => closeModal('help-modal'));
+
+  const localVideoInput = document.getElementById('help-local-video-input');
+  document.getElementById('btn-preview-local-video')?.addEventListener('click', () => {
+    localVideoInput?.click();
+  });
+
+  localVideoInput?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const video = document.getElementById('help-tutorial-video');
+    if (!video) return;
+    if (helpLocalVideoUrl) {
+      URL.revokeObjectURL(helpLocalVideoUrl);
+    }
+    helpLocalVideoUrl = URL.createObjectURL(file);
+    helpLocalVideoName = file.name;
+    video.src = helpLocalVideoUrl;
+    video.load();
+    setHelpVideoVisible(true);
+    const subEl = document.getElementById('help-video-subtitle');
+    if (subEl) {
+      subEl.textContent = t('helpVideoLoadedLocal', { file: file.name });
+    }
+    localVideoInput.value = '';
+  });
+
+  document.getElementById('help-tutorial-video')?.addEventListener('error', () => {
+    if (!helpLocalVideoUrl) {
+      setHelpVideoVisible(false);
     }
   });
 

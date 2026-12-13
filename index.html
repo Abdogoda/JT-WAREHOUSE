@@ -763,6 +763,151 @@
     </form>
   </div>
 
+  <!-- Floating J&T Rabbit Help Assistant Button -->
+  <button
+    id="btn-help-rabbit"
+    type="button"
+    aria-haspopup="dialog"
+    aria-controls="help-modal"
+    data-i18n-aria="helpFabAria"
+    data-i18n-title="helpFabAria"
+    aria-label="Open step-by-step user guide and tutorial video"
+    style="bottom: 1.25rem; inset-inline-end: 1.25rem; padding: 0.3rem; padding-inline-end: 0.85rem;"
+    class="fixed z-40 flex items-center gap-2 rounded-full bg-white/95 dark:bg-slate-900/95 border-2 border-brand-300 dark:border-brand-600 shadow-brand-glow cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 jnt-loader-logo"
+  >
+    <span class="w-11 h-11 rounded-full overflow-hidden bg-white border border-brand-200/70 shrink-0 shadow-sm">
+      <img
+        src="./mascot.jpg"
+        alt=""
+        class="w-full h-full select-none"
+        style="object-fit: cover; object-position: 32% 28%; transform: scale(1.25);"
+      />
+    </span>
+    <span data-i18n="helpFabLabel" class="text-xs font-extrabold text-brand-700 dark:text-brand-300 whitespace-nowrap">
+      Need Help?
+    </span>
+    <span class="w-5 h-5 rounded-full bg-brand-600 text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-sm" aria-hidden="true">?</span>
+  </button>
+
+  <!-- Step-by-Step Help & Video Walkthrough Modal -->
+  <div id="help-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div id="help-modal-backdrop" class="fixed inset-0 bg-slate-950/55 dark:bg-black/70 backdrop-blur-sm"></div>
+    <div class="relative z-10 w-full max-w-3xl max-h-[90vh] flex flex-col glass-card bg-white/95 dark:bg-slate-900/95 shadow-glass-lg overflow-hidden animate-scale-in">
+      <!-- Modal Header -->
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-11 h-11 rounded-full overflow-hidden bg-white border-2 border-brand-300 dark:border-brand-600 shrink-0 shadow-sm">
+            <img
+              src="./mascot.jpg"
+              alt="J&amp;T Help Mascot"
+              class="w-full h-full select-none"
+              style="object-fit: cover; object-position: 32% 28%; transform: scale(1.25);"
+            />
+          </span>
+          <div class="min-w-0">
+            <h2 id="help-modal-title" data-i18n="helpModalTitle" class="text-base font-bold text-navy-900 dark:text-white truncate">
+              How to Use the Warehouse Order Converter
+            </h2>
+            <p data-i18n="helpModalSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              A complete step-by-step guide for converting VIP &amp; JMS order sheets
+            </p>
+          </div>
+        </div>
+        <button id="btn-close-help" type="button" class="btn-ghost p-2 shrink-0" data-i18n-aria="btnCancel" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Scrollable Body: Video Viewer + Detailed Steps + Supported Formats -->
+      <div class="p-5 sm:p-6 overflow-y-auto custom-scrollbar space-y-5">
+        <!-- Video Tutorial Viewer -->
+        <div class="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/60 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <svg class="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                <span data-i18n="helpVideoTitle">Video Walkthrough</span>
+              </h3>
+              <p id="help-video-subtitle" data-i18n="helpVideoSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Watch a quick demo of the full workflow
+              </p>
+            </div>
+            <button id="btn-preview-local-video" type="button" class="btn-secondary text-xs py-1.5 px-3 rounded-lg shrink-0">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+              <span data-i18n="helpVideoPreviewLocal">Preview Local Video</span>
+            </button>
+            <input id="help-local-video-input" type="file" accept="video/*" class="sr-only" />
+          </div>
+
+          <!-- Active HTML5 Video Player (shown automatically when video/tutorial.mp4 exists or a local video is chosen) -->
+          <div id="help-video-player-wrap" class="hidden rounded-xl overflow-hidden bg-navy-900 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-700">
+            <video
+              id="help-tutorial-video"
+              controls
+              playsinline
+              preload="metadata"
+              poster="./mascot.jpg"
+              class="w-full block"
+              style="aspect-ratio: 16 / 9; max-height: 360px; background: #0d1424;"
+            >
+              <source src="./video/tutorial.mp4" type="video/mp4" />
+              <source src="./video/tutorial.webm" type="video/webm" />
+            </video>
+          </div>
+
+          <!-- Clean Placeholder (shown until video/tutorial.mp4 is uploaded to the project) -->
+          <div id="help-video-placeholder" class="rounded-xl border-2 border-dashed border-brand-300/80 dark:border-brand-700/70 bg-rose-50/45 dark:bg-brand-950/20 p-5 text-center space-y-2">
+            <div class="mx-auto w-11 h-11 rounded-full bg-brand-600 text-white flex items-center justify-center shadow-brand-glow">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" clip-rule="evenodd" />
+              </svg>
+            </div>
+            <p data-i18n="helpVideoEmptyTitle" class="text-xs font-bold text-slate-800 dark:text-slate-100">
+              Tutorial video not attached yet
+            </p>
+            <p data-i18n="helpVideoEmptyDesc" class="text-[11px] text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
+              Place your video file at video/tutorial.mp4 (or video/tutorial.webm) and it will load here automatically — or preview a local video file now.
+            </p>
+          </div>
+        </div>
+
+        <!-- Step-by-Step Translated Guide -->
+        <div class="space-y-3">
+          <h3 data-i18n="helpStepsSectionTitle" class="text-sm font-bold text-slate-900 dark:text-white">
+            Step-by-Step Guide
+          </h3>
+          <div id="help-steps-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Supported Formats Quick Reference -->
+        <div class="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/60 p-4 space-y-2.5">
+          <div>
+            <h3 data-i18n="helpFormatsTitle" class="text-xs font-bold text-slate-900 dark:text-white">
+              Supported Order Formats (Auto-Detected)
+            </h3>
+            <p data-i18n="helpFormatsSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              The converter automatically reads all of these formats from Pickup Info or Remarks:
+            </p>
+          </div>
+          <div id="help-formats-list" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 sm:px-6 py-3.5 border-t border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-end shrink-0">
+        <button id="btn-help-done" type="button" data-i18n="helpCloseBtn" class="btn-primary text-xs py-2 px-5">
+          Got It
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Shared Floating SKU Picker Dropdown (used by Review Table & Manual Fix SKU inputs) -->
   <ul id="sku-picker-dropdown" role="listbox" class="hidden fixed z-50 max-h-60 overflow-y-auto custom-scrollbar bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700 rounded-xl shadow-glass-lg py-1.5"></ul>
 

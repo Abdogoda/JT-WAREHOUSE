@@ -341,7 +341,80 @@ export const TRANSLATIONS = {
 
     // Footer
     footerBrand: '© J&T Express — Warehouse Outbound Converter',
-    footerNote: 'All Excel processing runs 100% locally in your browser. No order data is uploaded or stored on any server.'
+    footerNote: 'All Excel processing runs 100% locally in your browser. No order data is uploaded or stored on any server.',
+
+    // Floating Help Rabbit & Step-by-Step User Guide
+    helpFabLabel: 'Need Help?',
+    helpFabAria: 'Open step-by-step user guide and tutorial video',
+    helpModalTitle: 'How to Use the Warehouse Order Converter',
+    helpModalSubtitle: 'A complete step-by-step guide for converting VIP & JMS order sheets',
+    helpCloseBtn: 'Got It',
+    helpVideoTitle: 'Video Walkthrough',
+    helpVideoSubtitle: 'Watch a quick demo of the full workflow',
+    helpVideoEmptyTitle: 'Tutorial video not attached yet',
+    helpVideoEmptyDesc: 'Place your video file at video/tutorial.mp4 (or video/tutorial.webm) and it will load here automatically — or preview a local video file now.',
+    helpVideoPreviewLocal: 'Preview Local Video',
+    helpVideoLoadedLocal: 'Previewing local video: {file}',
+    helpStepsSectionTitle: 'Step-by-Step Guide',
+    helpFormatsTitle: 'Supported Order Formats (Auto-Detected)',
+    helpFormatsSubtitle: 'The converter automatically reads all of these formats from Pickup Info or Remarks:',
+    helpSteps: [
+      {
+        title: 'Select or Add Your Customer (Required)',
+        summary: 'Start by picking the customer in Step 1 so every exported row gets the right Shipper Code.',
+        bullets: [
+          'Click the customer search box and choose an existing customer by code or name (e.g., EG01-EG021).',
+          'If the customer is not in the list, click "+ New Customer", enter the Customer / Shipper Code (and optional known SKUs), then click "Add & Select Customer".',
+          'Step 2 (Upload) stays locked until a customer is selected so no sheet is exported with an empty Shipper Code.',
+          'Use View SKUs, Edit, or Delete on the selected customer bar to manage registered SKUs, aliases, and ignored digital items.'
+        ]
+      },
+      {
+        title: 'Upload Your VIP or JMS Order Sheet',
+        summary: 'Upload an Excel file (.xlsx or .xls) exported directly from J&T VIP (English, Arabic, or Chinese) or JMS.',
+        bullets: [
+          'Drag and drop the Excel file onto the dashed box, or click "Browse File" to choose it from your computer.',
+          'The tool automatically detects whether the sheet is VIP (EN/AR/ZH) or JMS and validates the required columns (Waybill, Pickup Info, Remarks).',
+          'Everything runs 100% locally inside your browser — your order data is never uploaded to any external server.'
+        ]
+      },
+      {
+        title: 'Review & Edit Every Row Directly in the Table',
+        summary: 'All parsed items appear in the Review Table so you can verify and adjust any value before exporting.',
+        bullets: [
+          'Use the search box and status filter (All / OK / Warnings / Errors) to quickly find specific waybills or SKUs.',
+          'Click directly inside any Waybill, SKU, or Quantity cell to edit it live — changes export automatically.',
+          'Click the ▾ arrow inside any SKU cell to pick from the customer\'s registered SKUs or SKUs already found in the sheet.',
+          'Use "+ Add Row" to insert a new row, × to delete a row, "Reset Edits" to revert table changes, and "Show Details" to inspect Status and Original Item Text.'
+        ]
+      },
+      {
+        title: 'Fix or Discard Errors & Warnings',
+        summary: 'Warnings (amber) never block downloading. Errors (red) must be fixed or discarded before exporting.',
+        bullets: [
+          'To fix a missing SKU, invalid quantity, or missing waybill: type the correct value (or pick a SKU from ▾) directly on the red error card and click "Add SKU" / "Fix".',
+          'When several rows share the same missing product, tick "Apply to all matching rows" to fix all of them in one click while keeping each row\'s own quantity.',
+          'To skip broken rows and keep only the valid ones: click "Discard" on a single error, or click "Discard All Errors" / "Discard Errors & Keep Valid". You can undo anytime with "Restore All".',
+          'Use "Add to Customer (Session)" in the Unknown SKUs box to save newly discovered SKUs to the selected customer, or click "Export Errors CSV" for an Excel-ready issue report.'
+        ]
+      },
+      {
+        title: 'Download the Warehouse Outbound Sheet',
+        summary: 'Once errors are resolved (or discarded), click "Download Warehouse Sheet" to generate the WMS import file.',
+        bullets: [
+          'The exported .xlsx file uses the official 48-column warehouse template (出库单导入) with one row per SKU, exact styles, dates, and Excel dropdown validations.',
+          'Open "Settings" in the top bar anytime to change default values (Warehouse Code, Receiver, Address, Carrier, Dates) or enable "Merge duplicate SKUs within the same waybill".',
+          'If you added or edited customers/SKUs, an amber warning icon appears on the "customers.json" button in the top bar — download it and share with the owner to update the shared catalog.'
+        ]
+      }
+    ],
+    helpFormatExamples: [
+      { label: 'VIP 3-part format', example: 'Book Name * 2 * Tb-6000' },
+      { label: 'Compact pairs with * or separators', example: 'H6224001450129*1 - H6224001450051*1' },
+      { label: 'Colon SKU-qty format', example: '411-1:Product Name,403-2:Product Name' },
+      { label: 'Plus (+) fallback when no *', example: 'otaderol plus+3' },
+      { label: 'JMS JSON pickup list', example: '[{"sku":"Tb-6000","quantity":2}]' }
+    ]
   },
 
   ar: {
@@ -675,7 +748,80 @@ export const TRANSLATIONS = {
     toastRestoredDiscarded: 'تمت استعادة جميع الأخطاء المتجاهلة',
 
     footerBrand: '© J&T Express — محوّل أوامر الصرف للمستودع',
-    footerNote: 'تتم معالجة جميع ملفات إكسل محلياً بالكامل داخل المتصفح. لا يتم رفع أو حفظ أي بيانات طلبات على أي خادم.'
+    footerNote: 'تتم معالجة جميع ملفات إكسل محلياً بالكامل داخل المتصفح. لا يتم رفع أو حفظ أي بيانات طلبات على أي خادم.',
+
+    // Floating Help Rabbit & Step-by-Step User Guide
+    helpFabLabel: 'مساعدة؟',
+    helpFabAria: 'فتح دليل الاستخدام خطوة بخطوة وفيديو الشرح',
+    helpModalTitle: 'دليل استخدام محوّل طلبات المستودع',
+    helpModalSubtitle: 'شرح تفصيلي خطوة بخطوة لتحويل ملفات VIP و JMS إلى شيت المستودع',
+    helpCloseBtn: 'فهمت، إغلاق',
+    helpVideoTitle: 'فيديو الشرح العملي',
+    helpVideoSubtitle: 'شاهد شرحاً سريعاً لطريقة استخدام الموقع بالكامل',
+    helpVideoEmptyTitle: 'لم يتم إرفاق فيديو الشرح بعد',
+    helpVideoEmptyDesc: 'عند وضع ملف الفيديو في المسار video/tutorial.mp4 (أو video/tutorial.webm) سيظهر هنا تلقائياً — ويمكنك أيضاً معاينة فيديو من جهازك الآن.',
+    helpVideoPreviewLocal: 'معاينة فيديو من الجهاز',
+    helpVideoLoadedLocal: 'جارٍ عرض فيديو محلي: {file}',
+    helpStepsSectionTitle: 'شرح الاستخدام خطوة بخطوة',
+    helpFormatsTitle: 'الصيغ المدعومة تلقائياً لقراءة الـ SKU',
+    helpFormatsSubtitle: 'يتعرف المحوّل تلقائياً على جميع هذه الصيغ من عمود معلومات الالتقاط أو الملاحظات:',
+    helpSteps: [
+      {
+        title: 'اختيار العميل أو إضافة عميل جديد (إلزامي)',
+        summary: 'ابدأ باختيار العميل في الخطوة 1 حتى يتم وضع كود الشاحن (Shipper Code) تلقائياً في كل صف عند التصدير.',
+        bullets: [
+          'اضغط على خانة البحث عن العميل واختر العميل المطلوب بالكود أو الاسم (مثل EG01-EG021).',
+          'إذا لم يكن العميل موجوداً، اضغط «+ عميل جديد»، أدخل كود العميل / الشاحن فقط (ورموز الـ SKU اختيارياً)، ثم اضغط «إضافة واختيار العميل».',
+          'الخطوة 2 (رفع الملف) تبقى مقفلة حتى تختار عميلاً، وذلك لمنع تصدير شيت بدون كود الشاحن.',
+          'من شريط العميل المحدد يمكنك عرض رموز الـ SKU المسجلة أو تعديل بيانات العميل أو حذفه.'
+        ]
+      },
+      {
+        title: 'رفع شيت الطلبات (VIP أو JMS)',
+        summary: 'ارفع ملف الإكسل (.xlsx أو .xls) المُصدَّر مباشرةً من نظام J&T VIP (عربي أو إنجليزي أو صيني) أو JMS.',
+        bullets: [
+          'اسحب الملف وأفلته داخل المربع المخصص، أو اضغط «تصفّح الملفات» لاختياره من جهازك.',
+          'يتعرف الموقع تلقائياً على نوع الملف (VIP أو JMS) ويتحقق من وجود الأعمدة المطلوبة (رقم البوليصة، معلومات الالتقاط، الملاحظات).',
+          'تتم المعالجة بالكامل محلياً داخل متصفحك — لا يتم إرسال أو رفع أي بيانات طلبات لأي خادم خارجي.'
+        ]
+      },
+      {
+        title: 'مراجعة وتعديل كل الأصناف مباشرةً في الجدول',
+        summary: 'تظهر جميع الأصناف المستخرجة في جدول المراجعة ويمكنك تعديل أي خانة قبل التنزيل.',
+        bullets: [
+          'استخدم خانة البحث وفلتر الحالة (الكل / السليم / التحذيرات / الأخطاء) للوصول لأي بوليصة أو SKU بسرعة.',
+          'اضغط داخل أي خانة في رقم البوليصة أو كود الصنف (SKU) أو الكمية لتعديلها مباشرةً — يتم حفظ التعديل وتصديره تلقائياً.',
+          'اضغط على السهم ▾ داخل خانة الـ SKU لاختيار رمز جاهز من قائمة العميل أو من الرموز الموجودة بالفعل في الشيت.',
+          'يمكنك إضافة صف جديد عبر «+ إضافة صف»، أو حذف أي صف بزر ×، أو التراجع عن تعديلات الجدول عبر «إلغاء التعديلات»، أو إظهار عمود الحالة والنص الأصلي عبر «عرض التفاصيل».'
+        ]
+      },
+      {
+        title: 'تصحيح الأخطاء أو تجاهلها والتعامل مع التحذيرات',
+        summary: 'التحذيرات (باللون الأصفر) لا تمنع التنزيل، أما الأخطاء (باللون الأحمر) فيجب تصحيحها أو تجاهلها أولاً.',
+        bullets: [
+          'لتصحيح صنف بدون SKU أو بكمية غير صالحة أو بدون بوليصة: اكتب الكود والكمية (أو اختر الـ SKU من السهم ▾) مباشرةً داخل بطاقة الخطأ واضغط «إضافة SKU» أو «تصحيح».',
+          'عند تكرار نفس المنتج المفقود في أكثر من صف، فعّل خيار «تطبيق على كل الصفوف المتطابقة» لتصحيحها جميعاً بضغطة واحدة مع الاحتفاظ بكمية كل صف.',
+          'لتجاهل الصفوف المعيبة وتنزيل الصفوف الصحيحة فقط: اضغط «تجاهل» على خطأ محدد، أو اضغط «تجاهل كل الأخطاء» / «تجاهل الأخطاء وإبقاء الصحيح». ويمكنك التراجع في أي وقت عبر «استعادة الكل».',
+          'في مربع الرموز غير المعروفة يمكنك الضغط على «إضافة للعميل (للجلسة)» لحفظ الرموز الجديدة للعميل، أو تنزيل تقرير الأخطاء بصيغة CSV عبر «تصدير الأخطاء CSV».'
+        ]
+      },
+      {
+        title: 'تنزيل شيت المستودع وضبط الإعدادات',
+        summary: 'بعد معالجة الأخطاء أو تجاهلها، اضغط «تنزيل شيت المستودع» للحصول على ملف الإكسل الجاهز للرفع على النظام.',
+        bullets: [
+          'يُصدَّر الملف بصيغة .xlsx مطابقة تماماً لقالب المستودع الرسمي (48 عموداً — ورقة 出库单导入) بصف مستقل لكل SKU مع الحفاظ على التنسيقات والتواريخ والقوائم المنسدلة.',
+          'من زر «الإعدادات» في الشريط العلوي يمكنك تعديل القيم الافتراضية (كود المستودع، المستلم، العنوان، شركة الشحن، التواريخ) أو تفعيل «دمج رموز SKU المكررة داخل نفس البوليصة».',
+          'عند إضافة أو تعديل عملاء أو رموز SKU تظهر علامة تنبيه على زر «customers.json» بالأعلى — نزّل الملف وأرسله للمسؤول لتحديث القائمة المشتركة.'
+        ]
+      }
+    ],
+    helpFormatExamples: [
+      { label: 'صيغة VIP الثلاثية', example: 'اسم المنتج * 2 * Tb-6000' },
+      { label: 'أزواج متعددة بـ * وفواصل', example: 'H6224001450129*1 - H6224001450051*1' },
+      { label: 'صيغة الكود والكمية بنقطتين', example: '411-1:عسل جينسينج,403-2:خلطه الجينسينج' },
+      { label: 'صيغة + عند عدم وجود *', example: 'otaderol plus+3' },
+      { label: 'بيانات JMS بصيغة JSON', example: '[{"sku":"Tb-6000","quantity":2}]' }
+    ]
   },
 
   zh: {
@@ -1009,7 +1155,80 @@ export const TRANSLATIONS = {
     toastRestoredDiscarded: '已恢复所有被忽略的错误',
 
     footerBrand: '© J&T Express — 仓库出库单转换工具',
-    footerNote: '所有 Excel 处理均 100% 在浏览器本地完成，不会向任何服务器上传或保存订单数据。'
+    footerNote: '所有 Excel 处理均 100% 在浏览器本地完成，不会向任何服务器上传或保存订单数据。',
+
+    // Floating Help Rabbit & Step-by-Step User Guide
+    helpFabLabel: '使用帮助',
+    helpFabAria: '打开分步使用指南与教学视频',
+    helpModalTitle: '仓库出库单转换工具使用指南',
+    helpModalSubtitle: '手把手教您将 VIP 与 JMS 订单表转换为标准仓库出库导入表',
+    helpCloseBtn: '知道了',
+    helpVideoTitle: '视频操作演示',
+    helpVideoSubtitle: '观看完整流程的快速演示视频',
+    helpVideoEmptyTitle: '暂未上传教学视频',
+    helpVideoEmptyDesc: '将视频文件放置为 video/tutorial.mp4（或 video/tutorial.webm）后即可在此自动播放；您也可以先预览本地视频文件。',
+    helpVideoPreviewLocal: '预览本地视频',
+    helpVideoLoadedLocal: '正在预览本地视频：{file}',
+    helpStepsSectionTitle: '分步操作说明',
+    helpFormatsTitle: '自动识别的订单明细格式',
+    helpFormatsSubtitle: '系统可自动从“客户拣货信息”或“备注”列中解析以下所有格式：',
+    helpSteps: [
+      {
+        title: '选择或新增客户（必选）',
+        summary: '先在第 1 步选择客户，确保导出的每一行都自动填入正确的货主编码（Shipper Code）。',
+        bullets: [
+          '点击客户搜索框，按编码或名称选择已有客户（例如 EG01-EG021）。',
+          '若列表中没有该客户，点击“+ 新增客户”，输入客户/货主编码（可选填写已知 SKU）后点击“添加并选择客户”。',
+          '在选定客户前，第 2 步文件上传区域会保持锁定，避免导出缺失货主编码的表格。',
+          '在已选客户栏中可查看已登记 SKU、编辑客户信息或删除本地客户。'
+        ]
+      },
+      {
+        title: '上传 VIP 或 JMS 订单表格',
+        summary: '上传从 J&T VIP（英文、阿拉伯语或中文）或 JMS 导出的 .xlsx / .xls 表格。',
+        bullets: [
+          '将表格直接拖拽到虚线框内，或点击“浏览文件”从电脑中选择文件。',
+          '系统会自动识别表格类型（VIP 或 JMS）并校验必需列（运单编号、客户拣货信息、备注）。',
+          '所有解析与生成均 100% 在本地浏览器内完成，不会上传任何订单数据到外部服务器。'
+        ]
+      },
+      {
+        title: '在明细表中核对并直接编辑所有行',
+        summary: '所有解析出的明细都会完整显示在核对表中，导出前可随时修改。',
+        bullets: [
+          '使用搜索框和状态筛选（全部 / 正常 / 警告 / 错误）快速定位任意运单或 SKU。',
+          '直接点击任意运单号、SKU 或数量单元格即可在线修改，导出时将自动应用您的修改。',
+          '点击 SKU 输入框内的 ▾ 箭头，可直接从客户已登记 SKU 或当前表格已识别 SKU 中选择。',
+          '支持点击“+ 添加行”新增明细、点击 × 删除行、点击“重置修改”还原表格、点击“显示详情列”查看状态与原始文本。'
+        ]
+      },
+      {
+        title: '修正或忽略异常与警告',
+        summary: '黄色警告不会阻止下载；红色错误需要先修正或忽略后才能导出。',
+        bullets: [
+          '修正缺少 SKU、数量无效或缺少运单号：直接在红色错误卡片中输入正确信息（或点击 ▾ 选择 SKU），再点击“添加 SKU”或“修正”。',
+          '若多条记录缺少同一商品的 SKU，勾选“应用到全部相同商品”即可一键批量补齐，同时保留各自原数量。',
+          '若只想导出正确行：可点击单条错误上的“忽略”，或点击“忽略全部错误”/“忽略错误并保留有效行”，随时可点击“全部恢复”撤销。',
+          '在“未知 SKU”区域可一键添加到当前客户，也可点击“导出错误 CSV”下载异常清单。'
+        ]
+      },
+      {
+        title: '下载仓库出库导入表与设置管理',
+        summary: '处理完所有错误后，点击“下载仓库出库表”即可生成标准 WMS 导入文件。',
+        bullets: [
+          '导出的 .xlsx 完全遵循官方 48 列仓库模板（出库单导入），每个 SKU 独立成行，保留样式、日期格式和下拉校验。',
+          '点击顶部“设置”可调整默认字段（仓库编码、收件人、地址、承运商、日期等），或开启“合并同一运单内的重复 SKU”。',
+          '若新增或修改了客户/SKU，顶部“customers.json”按钮会显示黄色提示图标，下载后交由管理员更新共享配置即可。'
+        ]
+      }
+    ],
+    helpFormatExamples: [
+      { label: 'VIP 三段式', example: '商品名称 * 2 * Tb-6000' },
+      { label: '多组 * 紧凑格式', example: 'H6224001450129*1 - H6224001450051*1' },
+      { label: '冒号 SKU-数量格式', example: '411-1:商品名称,403-2:商品名称' },
+      { label: '无 * 时自动识别 +', example: 'otaderol plus+3' },
+      { label: 'JMS JSON 拣货列表', example: '[{"sku":"Tb-6000","quantity":2}]' }
+    ]
   }
 };
 
