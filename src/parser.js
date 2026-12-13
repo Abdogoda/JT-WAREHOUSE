@@ -297,9 +297,13 @@ function extractAttachedCodeToken(sideText, attachmentSide) {
   return '';
 }
 
+const COLON_SKU_QTY_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*[-–—]\s*([+-]?\d+(?:\.\d+)?)\s*:/;
+const COLON_SKU_QTY_SPLIT_RE = /[,،]\s*(?=[A-Za-z0-9][A-Za-z0-9._-]*\s*[-–—]\s*[+-]?\d+(?:\.\d+)?\s*:)/;
+
 /**
  * Split normalized text into individual item chunks.
- * Handles ';', newlines, '|', comma-separated items, and space-separated remarks like "Tb-GR*1 Tb-6000*1".
+ * Handles ';', newlines, '|', comma-separated items (both '*' and 'SKU-qty:name' formats),
+ * and space/delimiter-separated remarks like "Tb-GR*1 Tb-6000*1".
  */
 export function splitIntoChunks(normalizedText) {
   const primaryParts = normalizedText
@@ -310,6 +314,17 @@ export function splitIntoChunks(normalizedText) {
   const chunks = [];
 
   for (const part of primaryParts) {
+    // Check comma separation for "SKU-qty:name,SKU-qty:name" format
+    if ((part.includes(',') || part.includes('،')) && COLON_SKU_QTY_RE.test(part)) {
+      const colonParts = part.split(COLON_SKU_QTY_SPLIT_RE).map((s) => s.trim()).filter(Boolean);
+      if (colonParts.length >= 2) {
+        for (const cp of colonParts) {
+          chunks.push(cp);
+        }
+        continue;
+      }
+    }
+
     // Check comma separation when multiple comma-separated segments each contain '*'
     if (part.includes(',')) {
       const commaParts = part.split(',').map((s) => s.trim()).filter(Boolean);
@@ -456,6 +471,53 @@ function parseTextChunk(chunk, customerIndex) {
       },
       warnings
     };
+  }
+
+  // --- 1b. Colon-prefixed "SKU-qty:Product Name" structure (e.g., "411-1:عسل جينسينج (عبوتين)") ---
+  if (starParts.length < 3) {
+    const colonMatch = COLON_SKU_QTY_RE.exec(chunk);
+    if (colonMatch) {
+      const rawSku = colonMatch[1].trim();
+      const rawQty = colonMatch[2].trim();
+      const qtyRes = parseQuantityToken(rawQty);
+      if (!qtyRes.valid) {
+        return {
+          kind: 'error',
+          code: 'INVALID_QTY',
+          meta: { qty: qtyRes.rawQty ?? rawQty, suggestedSku: rawSku, suggestedQty: 1 },
+          reason: qtyRes.reason,
+          rawText: chunk
+        };
+      }
+      const resolved = resolveSkuCandidate(rawSku, customerIndex);
+      const warnings = [];
+      if (resolved.verification === 'unknown') {
+        warnings.push({
+          code: 'UNKNOWN_SKU',
+          sku: resolved.sku,
+          reason: `SKU "${resolved.sku}" is not in the customer's SKU list`,
+          rawText: chunk
+        });
+      } else if (resolved.verification === 'unverified') {
+        warnings.push({
+          code: 'UNVERIFIED_SKU',
+          sku: resolved.sku,
+          reason: `SKU "${resolved.sku}" is unverified (no customer SKU list)`,
+          rawText: chunk
+        });
+      }
+      return {
+        kind: 'item',
+        item: {
+          sku: resolved.sku,
+          quantity: qtyRes.value,
+          verification: resolved.verification,
+          aliasFrom: resolved.aliasFrom || null,
+          rawText: chunk
+        },
+        warnings
+      };
+    }
   }
 
   // --- 2. Known SKU match first (reliable regardless of token order) ---
