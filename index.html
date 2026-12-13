@@ -824,28 +824,19 @@
       <div class="p-5 sm:p-6 overflow-y-auto custom-scrollbar space-y-5">
         <!-- Video Tutorial Viewer -->
         <div class="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/60 p-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="min-w-0">
-              <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <svg class="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                </svg>
-                <span data-i18n="helpVideoTitle">Video Walkthrough</span>
-              </h3>
-              <p id="help-video-subtitle" data-i18n="helpVideoSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Watch a quick demo of the full workflow
-              </p>
-            </div>
-            <button id="btn-preview-local-video" type="button" class="btn-secondary text-xs py-1.5 px-3 rounded-lg shrink-0">
-              <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          <div class="min-w-0">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <svg class="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
               </svg>
-              <span data-i18n="helpVideoPreviewLocal">Preview Local Video</span>
-            </button>
-            <input id="help-local-video-input" type="file" accept="video/*" class="sr-only" />
+              <span data-i18n="helpVideoTitle">Video Walkthrough</span>
+            </h3>
+            <p id="help-video-subtitle" data-i18n="helpVideoSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Watch a quick demo of the full workflow
+            </p>
           </div>
 
-          <!-- Active HTML5 Video Player (shown automatically when video/tutorial.mp4 exists or a local video is chosen) -->
+          <!-- Active HTML5 Video Player (shown automatically when video/tutorial.mp4 exists) -->
           <div id="help-video-player-wrap" class="hidden rounded-xl overflow-hidden bg-navy-900 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-700">
             <video
               id="help-tutorial-video"
@@ -861,7 +852,7 @@
             </video>
           </div>
 
-          <!-- Clean Placeholder (shown until video/tutorial.mp4 is uploaded to the project) -->
+          <!-- Clean Placeholder (shown until video/tutorial.mp4 is added to the site) -->
           <div id="help-video-placeholder" class="rounded-xl border-2 border-dashed border-brand-300/80 dark:border-brand-700/70 bg-rose-50/45 dark:bg-brand-950/20 p-5 text-center space-y-2">
             <div class="mx-auto w-11 h-11 rounded-full bg-brand-600 text-white flex items-center justify-center shadow-brand-glow">
               <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
@@ -869,10 +860,10 @@
               </svg>
             </div>
             <p data-i18n="helpVideoEmptyTitle" class="text-xs font-bold text-slate-800 dark:text-slate-100">
-              Tutorial video not attached yet
+              Video tutorial coming soon
             </p>
             <p data-i18n="helpVideoEmptyDesc" class="text-[11px] text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
-              Place your video file at video/tutorial.mp4 (or video/tutorial.webm) and it will load here automatically — or preview a local video file now.
+              Follow the step-by-step guide below in the meantime.
             </p>
           </div>
         </div>

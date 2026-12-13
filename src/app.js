@@ -239,8 +239,6 @@ function renderAllForLanguage() {
    Floating Help Rabbit Guide & Video Walkthrough Modal
    ============================================================ */
 
-let helpLocalVideoUrl = null;
-let helpLocalVideoName = '';
 let helpVideoChecked = false;
 
 function renderHelpGuide() {
@@ -292,11 +290,6 @@ function renderHelpGuide() {
       )
       .join('');
   }
-
-  const videoSubEl = document.getElementById('help-video-subtitle');
-  if (videoSubEl && helpLocalVideoName) {
-    videoSubEl.textContent = t('helpVideoLoadedLocal', { file: helpLocalVideoName });
-  }
 }
 
 function setHelpVideoVisible(hasVideo) {
@@ -307,7 +300,7 @@ function setHelpVideoVisible(hasVideo) {
 }
 
 async function checkHelpVideoAvailability() {
-  if (helpLocalVideoUrl || helpVideoChecked) return;
+  if (helpVideoChecked) return;
   helpVideoChecked = true;
 
   const video = document.getElementById('help-tutorial-video');
@@ -1885,35 +1878,8 @@ function bindEvents() {
   document.getElementById('btn-help-done')?.addEventListener('click', () => closeModal('help-modal'));
   document.getElementById('help-modal-backdrop')?.addEventListener('click', () => closeModal('help-modal'));
 
-  const localVideoInput = document.getElementById('help-local-video-input');
-  document.getElementById('btn-preview-local-video')?.addEventListener('click', () => {
-    localVideoInput?.click();
-  });
-
-  localVideoInput?.addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const video = document.getElementById('help-tutorial-video');
-    if (!video) return;
-    if (helpLocalVideoUrl) {
-      URL.revokeObjectURL(helpLocalVideoUrl);
-    }
-    helpLocalVideoUrl = URL.createObjectURL(file);
-    helpLocalVideoName = file.name;
-    video.src = helpLocalVideoUrl;
-    video.load();
-    setHelpVideoVisible(true);
-    const subEl = document.getElementById('help-video-subtitle');
-    if (subEl) {
-      subEl.textContent = t('helpVideoLoadedLocal', { file: file.name });
-    }
-    localVideoInput.value = '';
-  });
-
   document.getElementById('help-tutorial-video')?.addEventListener('error', () => {
-    if (!helpLocalVideoUrl) {
-      setHelpVideoVisible(false);
-    }
+    setHelpVideoVisible(false);
   });
 
   // Settings Modal Popup
