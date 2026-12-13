@@ -327,21 +327,37 @@ export function splitIntoChunks(normalizedText) {
 }
 
 /**
- * Inside a chunk (especially Remarks), split space-separated "SKU*qty" tokens
- * when 2+ such tokens cover the entire chunk.
+ * Inside a chunk (especially Remarks or compact pickup text), split multiple
+ * "SKU*qty" (or "qty*SKU") pairs separated by spaces or item delimiters
+ * such as '-', '–', '—', '+', '/', '&', ',', '،' when 2+ pairs cover the chunk.
  */
 function splitSpaceSeparatedTokens(chunk, out) {
-  const pairRe = /([^\s*,;|]+)\s*\*\s*([+-]?\d+(?:\.\d+)?)/g;
+  const sepOnlyRe = /^[\s\-–—+/&,،]*$/;
+
+  const pairRe = /([^\s*,;|+/&،–—-][^\s*,;|+/&،]*)\s*\*\s*([+-]?\d+(?:\.\d+)?)/g;
   const matches = [...chunk.matchAll(pairRe)];
   if (matches.length >= 2) {
     const remainder = chunk.replace(pairRe, '').trim();
-    if (remainder === '') {
+    if (sepOnlyRe.test(remainder)) {
       for (const m of matches) {
         out.push(`${m[1]}*${m[2]}`);
       }
       return;
     }
   }
+
+  const revPairRe = /(\d+)\s*\*\s*([A-Za-z0-9][A-Za-z0-9._-]*)/g;
+  const revMatches = [...chunk.matchAll(revPairRe)];
+  if (revMatches.length >= 2) {
+    const remainder = chunk.replace(revPairRe, '').trim();
+    if (sepOnlyRe.test(remainder)) {
+      for (const m of revMatches) {
+        out.push(`${m[2]}*${m[1]}`);
+      }
+      return;
+    }
+  }
+
   out.push(chunk);
 }
 
@@ -366,7 +382,7 @@ function parseTextChunk(chunk, customerIndex) {
       if (mappedSku) {
         const qtyRes = parseQuantityToken(qtyPart);
         if (!qtyRes.valid) {
-          return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '' }, reason: qtyRes.reason, rawText: chunk };
+          return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '', suggestedSku: mappedSku, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunk };
         }
         const warnings = [];
         if (qtyRes.missing) {
@@ -394,7 +410,9 @@ function parseTextChunk(chunk, customerIndex) {
     // Code slot is present
     const qtyRes = parseQuantityToken(qtyPart);
     if (!qtyRes.valid) {
-      return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '' }, reason: qtyRes.reason, rawText: chunk };
+      const knownInCodeErr = findKnownSkuInChunk(codePart, customerIndex);
+      const suggestedSku = knownInCodeErr ? knownInCodeErr.canonicalSku : (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(codePart) ? codePart : '');
+      return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '', suggestedSku, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunk };
     }
 
     // Prefer known SKU match inside codePart first, else clean codePart
@@ -469,7 +487,7 @@ function parseTextChunk(chunk, customerIndex) {
     }
 
     if (!qtyRes.valid) {
-      return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '' }, reason: qtyRes.reason, rawText: chunk };
+      return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '', suggestedSku: knownMatch.canonicalSku, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunk };
     }
     if (qtyRes.missing) {
       warnings.push({ code: 'DEFAULT_QTY', reason: 'Quantity missing; defaulted to 1', rawText: chunk });
@@ -520,7 +538,7 @@ function parseTextChunk(chunk, customerIndex) {
         return {
           kind: 'error',
           code: 'INVALID_QTY',
-          meta: { qty: right },
+          meta: { qty: right, suggestedSku: leftCode, suggestedQty: 1 },
           reason: `Quantity "${right}" must be a positive integer`,
           rawText: chunk
         };
@@ -542,7 +560,7 @@ function parseTextChunk(chunk, customerIndex) {
       if (mappedSku) {
         const qtyRes = parseQuantityToken(rawQty);
         if (!qtyRes.valid) {
-          return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '' }, reason: qtyRes.reason, rawText: chunk };
+          return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '', suggestedSku: mappedSku, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunk };
         }
         if (qtyRes.missing) {
           warnings.push({ code: 'DEFAULT_QTY', reason: 'Quantity missing; defaulted to 1', rawText: chunk });
@@ -572,7 +590,7 @@ function parseTextChunk(chunk, customerIndex) {
 
     const qtyRes = parseQuantityToken(rawQty);
     if (!qtyRes.valid) {
-      return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '' }, reason: qtyRes.reason, rawText: chunk };
+      return { kind: 'error', code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? '', suggestedSku: rawSku, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunk };
     }
     if (qtyRes.missing) {
       warnings.push({ code: 'DEFAULT_QTY', reason: 'Quantity missing; defaulted to 1', rawText: chunk });
@@ -744,11 +762,18 @@ function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus, isDisca
       }
       const qtyRes = parseQuantityToken(rawQty);
       if (!qtyRes.valid) {
+        const manualItem = manualSkus?.[fixKey]
+          ? resolveManualItem(manualSkus[fixKey], customerIndex, chunkLabel, fixKey)
+          : null;
+        if (manualItem) {
+          items.push(manualItem);
+          continue;
+        }
         if (isDiscarded(fixKey)) {
           discardedCount++;
           continue;
         }
-        errors.push({ code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? rawQty, errorKey: fixKey }, reason: qtyRes.reason, rawText: chunkLabel });
+        errors.push({ code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? rawQty, fixKey, errorKey: fixKey, suggestedSku: mapped, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunkLabel });
         continue;
       }
       if (qtyRes.missing) {
@@ -760,11 +785,18 @@ function tryParseJsonItems(rawText, customerIndex, excelRow, manualSkus, isDisca
 
     const qtyRes = parseQuantityToken(rawQty);
     if (!qtyRes.valid) {
+      const manualItem = manualSkus?.[fixKey]
+        ? resolveManualItem(manualSkus[fixKey], customerIndex, chunkLabel, fixKey)
+        : null;
+      if (manualItem) {
+        items.push(manualItem);
+        continue;
+      }
       if (isDiscarded(fixKey)) {
         discardedCount++;
         continue;
       }
-      errors.push({ code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? rawQty, errorKey: fixKey }, reason: qtyRes.reason, rawText: chunkLabel });
+      errors.push({ code: 'INVALID_QTY', meta: { qty: qtyRes.rawQty ?? rawQty, fixKey, errorKey: fixKey, suggestedSku: rawSku, suggestedQty: 1 }, reason: qtyRes.reason, rawText: chunkLabel });
       continue;
     }
     if (qtyRes.missing) {
@@ -827,7 +859,8 @@ export function mergeOrderItems(items) {
  * Parse a single order row ({ excelRow, waybill, pickup, remarks }).
  */
 export function parseOrderRow(order, customerIndex, options = {}) {
-  const waybill = String(order.waybill || '').trim();
+  const manualWaybill = options.manualWaybills?.[order.excelRow];
+  const waybill = String(manualWaybill || order.waybill || '').trim();
   const pickupRaw = String(order.pickup || '').trim();
   const remarksRaw = String(order.remarks || '').trim();
 
@@ -958,7 +991,7 @@ export function parseOrderRow(order, customerIndex, options = {}) {
           ignored.push({ name: res.name, rawText: res.rawText });
         } else if (res.kind === 'error') {
           const errorKey = `${order.excelRow}:chunk:${chunkIdx}`;
-          if (res.code === 'MISSING_SKU') {
+          if (res.code === 'MISSING_SKU' || res.code === 'INVALID_QTY') {
             const manualItem = manualSkus?.[errorKey]
               ? resolveManualItem(manualSkus[errorKey], customerIndex, res.rawText, errorKey)
               : null;

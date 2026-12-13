@@ -86,8 +86,10 @@ const state = {
   parsedOrders: [],
   validation: null,
 
-  // User-entered manual SKUs for missing-SKU rows (keyed by parser fixKey)
+  // User-entered manual SKUs for missing-SKU / invalid-qty rows (keyed by parser fixKey)
   manualSkus: {},
+  // User-entered waybills for MISSING_WAYBILL rows (keyed by excelRow)
+  manualWaybills: {},
 
   // User-discarded parser errors (individual keys or discard-all toggle)
   discardedErrors: new Set(),
@@ -700,6 +702,7 @@ async function handleFileUpload(file) {
       state.sheetType = null;
       state.validation = null;
       state.manualSkus = {};
+      state.manualWaybills = {};
       state.discardedErrors = new Set();
       state.discardAllErrors = false;
       state.tableEdits = createEmptyTableEdits();
@@ -725,6 +728,7 @@ async function handleFileUpload(file) {
     state.rawOrders = orders;
     state.sheetType = detectSheetType(headerRes, orders);
     state.manualSkus = {};
+    state.manualWaybills = {};
     state.discardedErrors = new Set();
     state.discardAllErrors = false;
     state.tableEdits = createEmptyTableEdits();
@@ -789,6 +793,7 @@ async function runParsingPipeline(options = {}) {
     {
       mergeDuplicateSkus: state.settings.mergeDuplicateSkus,
       manualSkus: state.manualSkus,
+      manualWaybills: state.manualWaybills,
       discardedErrors: state.discardedErrors,
       discardAllErrors: state.discardAllErrors
     },
@@ -1214,7 +1219,7 @@ function renderPreviewTable() {
     .join('');
 }
 
-const MANUAL_FIXABLE_ERROR_CODES = new Set(['MISSING_SKU', 'EMPTY_ORDER', 'EMPTY_ALL_IGNORED']);
+const MANUAL_FIXABLE_ERROR_CODES = new Set(['MISSING_SKU', 'INVALID_QTY', 'EMPTY_ORDER', 'EMPTY_ALL_IGNORED']);
 
 function normalizeMatchNameKey(name) {
   return String(name ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -1370,12 +1375,15 @@ function renderIssuesCards() {
       const reasonText = tIssueReason(issue);
 
       const canFixManually = isErr && MANUAL_FIXABLE_ERROR_CODES.has(issue.code) && Boolean(issue.meta?.fixKey);
+      const canFixWaybill = isErr && issue.code === 'MISSING_WAYBILL';
       const errorKey = issue.meta?.errorKey || issue.meta?.fixKey || '';
       const fixKey = issue.meta?.fixKey || '';
+      const suggestedSku = issue.meta?.suggestedSku || '';
       const suggestedQty = issue.meta?.suggestedQty || 1;
       const itemName = issue.meta?.itemName || '';
       const itemNameKey = issue.code === 'MISSING_SKU' ? normalizeMatchNameKey(itemName) : '';
       const matchingCount = itemNameKey ? (missingNameCounts.get(itemNameKey) || 0) : 0;
+      const submitBtnLabel = issue.code === 'INVALID_QTY' ? t('btnFixError') : t('btnAddManualSku');
 
       const discardBtnHtml =
         isErr && errorKey
@@ -1400,6 +1408,7 @@ function renderIssuesCards() {
                 list="customer-sku-datalist"
                 dir="ltr"
                 autocomplete="off"
+                value="${escapeHtml(suggestedSku)}"
                 aria-label="${escapeHtml(t('manualSkuAria'))}"
                 placeholder="${escapeHtml(t('manualSkuPlaceholder'))}"
                 class="field-input flex-1 min-w-0 py-1.5 px-2.5 font-mono text-xs"
@@ -1418,9 +1427,9 @@ function renderIssuesCards() {
               />
               <button type="submit" class="btn-primary text-xs py-1.5 px-3 rounded-lg shrink-0">
                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
-                <span>${escapeHtml(t('btnAddManualSku'))}</span>
+                <span>${escapeHtml(submitBtnLabel)}</span>
               </button>
             </div>
             ${
@@ -1435,7 +1444,32 @@ function renderIssuesCards() {
             }
           </form>
         `
-        : '';
+        : canFixWaybill
+          ? `
+            <form
+              class="manual-waybill-form mt-1.5 pt-2 border-t border-rose-200/80 dark:border-rose-800/60"
+              data-excel-row="${escapeHtml(issue.excelRow)}"
+            >
+              <div class="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  data-role="manual-waybill"
+                  dir="ltr"
+                  autocomplete="off"
+                  aria-label="${escapeHtml(t('colWaybill'))}"
+                  placeholder="${escapeHtml(t('manualWaybillPlaceholder'))}"
+                  class="field-input flex-1 min-w-0 py-1.5 px-2.5 font-mono text-xs"
+                />
+                <button type="submit" class="btn-primary text-xs py-1.5 px-3 rounded-lg shrink-0">
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>${escapeHtml(t('btnFixError'))}</span>
+                </button>
+              </div>
+            </form>
+          `
+          : '';
 
       return `
         <div class="${cardCls} flex items-start gap-2.5 text-xs">
@@ -2146,8 +2180,25 @@ function bindEvents() {
     showToast(t('toastDiscardedSingleError', { row: excelRow }), 'info');
   });
 
-  // Manual SKU inline form submission (event delegation inside Issues list)
+  // Manual SKU / Waybill inline form submission (event delegation inside Issues list)
   document.getElementById('issues-cards-list').addEventListener('submit', async (e) => {
+    const wbForm = e.target.closest('.manual-waybill-form');
+    if (wbForm) {
+      e.preventDefault();
+      const wbInput = wbForm.querySelector('[data-role="manual-waybill"]');
+      const waybillVal = (wbInput?.value || '').trim();
+      if (!waybillVal) {
+        showToast(t('toastManualWaybillRequired'), 'warning');
+        wbInput?.focus();
+        return;
+      }
+      const excelRow = Number(wbForm.dataset.excelRow) || wbForm.dataset.excelRow;
+      state.manualWaybills[excelRow] = waybillVal;
+      showToast(t('toastManualWaybillAdded', { waybill: waybillVal, row: excelRow }), 'success');
+      await runParsingPipeline({ silent: true });
+      return;
+    }
+
     const form = e.target.closest('.manual-sku-form');
     if (!form) return;
     e.preventDefault();
