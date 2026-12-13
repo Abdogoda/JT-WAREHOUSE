@@ -603,7 +603,6 @@
 
             <!-- Scrollable Issue Alert Cards -->
             <div id="issues-cards-list" class="max-h-[290px] overflow-y-auto custom-scrollbar space-y-2 pe-0.5"></div>
-            <datalist id="customer-sku-datalist"></datalist>
           </div>
 
           <!-- Manually Added SKUs Box (shown when the user manually assigns SKUs to missing rows) -->
@@ -763,6 +762,9 @@
       </div>
     </form>
   </div>
+
+  <!-- Shared Floating SKU Picker Dropdown (used by Review Table & Manual Fix SKU inputs) -->
+  <ul id="sku-picker-dropdown" role="listbox" class="hidden fixed z-50 max-h-60 overflow-y-auto custom-scrollbar bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700 rounded-xl shadow-glass-lg py-1.5"></ul>
 
   <!-- Vendored local libraries (no CDN) -->
   <script src="./vendor/exceljs.min.js"></script>

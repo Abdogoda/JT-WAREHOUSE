@@ -461,16 +461,135 @@ async function selectCustomer(code) {
   }
 }
 
-function syncCustomerSkuDatalist(customer) {
-  const datalist = document.getElementById('customer-sku-datalist');
-  if (!datalist) return;
-  if (!customer || !customer.skus?.length) {
-    datalist.innerHTML = '';
-    return;
+function getAvailableSkuOptions() {
+  const options = [];
+  const seen = new Set();
+
+  const customer = getSelectedCustomer();
+  for (const s of customer?.skus || []) {
+    const sku = String(s?.sku || '').trim();
+    if (!sku) continue;
+    const key = sku.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({ sku, label: String(s?.label || '').trim(), source: 'customer' });
   }
-  datalist.innerHTML = customer.skus
-    .map((s) => `<option value="${escapeHtml(s.sku)}">${escapeHtml(s.label || s.sku)}</option>`)
-    .join('');
+
+  for (const row of state.validation?.outputRows || []) {
+    const sku = String(row?.sku || '').trim();
+    if (!sku) continue;
+    const key = sku.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({ sku, label: '', source: 'sheet' });
+  }
+
+  for (const entry of Object.values(state.manualSkus || {})) {
+    const sku = String(entry?.sku || '').trim();
+    if (!sku) continue;
+    const key = sku.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({ sku, label: '', source: 'sheet' });
+  }
+
+  return options;
+}
+
+const skuPickerState = {
+  activeInput: null,
+  highlightedIdx: -1
+};
+
+function closeSkuPicker() {
+  const menu = document.getElementById('sku-picker-dropdown');
+  if (menu) menu.classList.add('hidden');
+  skuPickerState.activeInput = null;
+  skuPickerState.highlightedIdx = -1;
+}
+
+function positionSkuPicker(inputEl, menu) {
+  const rect = inputEl.getBoundingClientRect();
+  const width = Math.max(rect.width, 200);
+  menu.style.width = `${width}px`;
+
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const maxMenuHeight = 240;
+  const menuHeight = Math.min(menu.scrollHeight || maxMenuHeight, maxMenuHeight);
+  const openAbove = spaceBelow < Math.min(menuHeight + 12, 180) && rect.top > spaceBelow;
+
+  const top = openAbove
+    ? Math.max(8, rect.top - menuHeight - 4)
+    : Math.min(window.innerHeight - 48, rect.bottom + 4);
+  const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+
+  menu.style.top = `${Math.round(top)}px`;
+  menu.style.left = `${Math.round(left)}px`;
+}
+
+function openSkuPicker(inputEl, filterQuery = '') {
+  const menu = document.getElementById('sku-picker-dropdown');
+  if (!menu || !inputEl) return;
+
+  const allOptions = getAvailableSkuOptions();
+  const q = String(filterQuery || '').trim().toLowerCase();
+  const matches = q
+    ? allOptions.filter(
+        (opt) => opt.sku.toLowerCase().includes(q) || opt.label.toLowerCase().includes(q)
+      )
+    : allOptions;
+
+  skuPickerState.activeInput = inputEl;
+  skuPickerState.highlightedIdx = matches.length > 0 ? 0 : -1;
+
+  const currentValLower = String(inputEl.value || '').trim().toLowerCase();
+
+  if (matches.length === 0) {
+    menu.innerHTML = `<li class="px-3 py-2.5 text-xs text-slate-400 text-center">${escapeHtml(t('skuPickerEmpty'))}</li>`;
+  } else {
+    menu.innerHTML = matches
+      .map((opt, idx) => {
+        const isCurrent = currentValLower && opt.sku.toLowerCase() === currentValLower;
+        const activeBg = idx === 0 ? 'bg-slate-50 dark:bg-slate-800/70' : '';
+        const sourceTag =
+          opt.source === 'sheet'
+            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 shrink-0">${escapeHtml(t('skuPickerSheetTag'))}</span>`
+            : '';
+        const checkSvg = isCurrent
+          ? '<svg class="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>'
+          : '';
+        return `
+          <li
+            role="option"
+            data-sku-option="${escapeHtml(opt.sku)}"
+            class="px-3 py-2 cursor-pointer flex items-center justify-between gap-2 text-xs hover:bg-brand-50/80 dark:hover:bg-brand-950/40 transition-colors ${activeBg}"
+          >
+            <div class="min-w-0">
+              <div class="font-mono font-bold text-navy-900 dark:text-white truncate" dir="ltr">${escapeHtml(opt.sku)}</div>
+              ${opt.label ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 truncate" dir="auto">${escapeHtml(opt.label)}</div>` : ''}
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${sourceTag}
+              ${checkSvg}
+            </div>
+          </li>
+        `;
+      })
+      .join('');
+  }
+
+  menu.classList.remove('hidden');
+  positionSkuPicker(inputEl, menu);
+}
+
+function selectSkuPickerOption(skuValue) {
+  const input = skuPickerState.activeInput;
+  if (!input) return;
+  input.value = skuValue;
+  closeSkuPicker();
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  input.focus();
 }
 
 function syncUploadGate() {
@@ -510,7 +629,6 @@ function syncCustomerUi() {
   const skuPanel = document.getElementById('sku-reference-panel');
   const toggleSkuBtn = document.getElementById('btn-toggle-sku-panel');
 
-  syncCustomerSkuDatalist(customer);
   syncUploadGate();
 
   if (customer) {
@@ -1086,6 +1204,7 @@ function syncResetTableEditsButton() {
 }
 
 function renderPreviewTable() {
+  closeSkuPicker();
   const tbody = document.getElementById('preview-tbody');
   const pagination = document.getElementById('preview-pagination');
   const heading = document.getElementById('preview-heading-text');
@@ -1129,6 +1248,7 @@ function renderPreviewTable() {
   const waybillPlaceholder = escapeHtml(t('tableWaybillPlaceholder'));
   const skuPlaceholder = escapeHtml(t('tableSkuPlaceholder'));
   const deleteAria = escapeHtml(t('ariaDeleteRow'));
+  const skuPickerAria = escapeHtml(t('skuPickerToggleAria'));
 
   tbody.innerHTML = pageRows
     .map((r, i) => {
@@ -1169,17 +1289,33 @@ function renderPreviewTable() {
             />
           </td>
           <td class="py-1.5 px-2">
-            <input
-              type="text"
-              data-field="sku"
-              list="customer-sku-datalist"
-              dir="ltr"
-              value="${escapeHtml(r.sku)}"
-              placeholder="${skuPlaceholder}"
-              aria-label="${escapeHtml(t('colSku'))}"
-              style="min-width: 120px"
-              class="field-input w-full py-1 px-2 rounded-lg font-mono font-bold text-xs ${skuInvalidCls}"
-            />
+            <div class="relative flex items-center" style="min-width: 145px">
+              <input
+                type="text"
+                data-field="sku"
+                data-sku-picker="true"
+                dir="ltr"
+                autocomplete="off"
+                value="${escapeHtml(r.sku)}"
+                placeholder="${skuPlaceholder}"
+                aria-label="${escapeHtml(t('colSku'))}"
+                style="padding-right: 1.75rem"
+                class="field-input w-full py-1 px-2 rounded-lg font-mono font-bold text-xs ${skuInvalidCls}"
+              />
+              <button
+                type="button"
+                data-action="toggle-sku-picker"
+                tabindex="-1"
+                aria-label="${skuPickerAria}"
+                title="${skuPickerAria}"
+                style="right: 0.25rem; top: 50%; transform: translateY(-50%);"
+                class="absolute p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+            </div>
             ${badgesRow}
           </td>
           <td class="py-1.5 px-2 text-center">
@@ -1402,17 +1538,33 @@ function renderIssuesCards() {
             data-item-name-key="${escapeHtml(itemNameKey)}"
           >
             <div class="flex items-center gap-1.5">
-              <input
-                type="text"
-                data-role="manual-sku"
-                list="customer-sku-datalist"
-                dir="ltr"
-                autocomplete="off"
-                value="${escapeHtml(suggestedSku)}"
-                aria-label="${escapeHtml(t('manualSkuAria'))}"
-                placeholder="${escapeHtml(t('manualSkuPlaceholder'))}"
-                class="field-input flex-1 min-w-0 py-1.5 px-2.5 font-mono text-xs"
-              />
+              <div class="relative flex-1 min-w-0 flex items-center">
+                <input
+                  type="text"
+                  data-role="manual-sku"
+                  data-sku-picker="true"
+                  dir="ltr"
+                  autocomplete="off"
+                  value="${escapeHtml(suggestedSku)}"
+                  aria-label="${escapeHtml(t('manualSkuAria'))}"
+                  placeholder="${escapeHtml(t('manualSkuPlaceholder'))}"
+                  style="padding-right: 1.75rem"
+                  class="field-input w-full py-1.5 px-2.5 font-mono text-xs"
+                />
+                <button
+                  type="button"
+                  data-action="toggle-sku-picker"
+                  tabindex="-1"
+                  aria-label="${escapeHtml(t('skuPickerToggleAria'))}"
+                  title="${escapeHtml(t('skuPickerToggleAria'))}"
+                  style="right: 0.25rem; top: 50%; transform: translateY(-50%);"
+                  class="absolute p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+              </div>
               <input
                 type="number"
                 data-role="manual-qty"
@@ -1924,6 +2076,81 @@ function bindEvents() {
     const file = e.dataTransfer?.files?.[0];
     if (file) handleFileUpload(file);
   });
+
+  // Shared floating SKU Picker dropdown interactions (Review Table + Manual Fix cards)
+  const skuPickerMenu = document.getElementById('sku-picker-dropdown');
+
+  document.addEventListener('mousedown', (e) => {
+    const toggleBtn = e.target.closest('[data-action="toggle-sku-picker"]');
+    if (toggleBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const input = toggleBtn.parentElement?.querySelector('input[data-sku-picker="true"]');
+      if (!input) return;
+      const isSameOpen =
+        skuPickerState.activeInput === input && !skuPickerMenu.classList.contains('hidden');
+      if (isSameOpen) {
+        closeSkuPicker();
+      } else {
+        input.focus();
+        // Clicking the dropdown arrow always shows ALL available SKUs unfiltered
+        openSkuPicker(input, '');
+      }
+      return;
+    }
+
+    const optEl = e.target.closest('#sku-picker-dropdown li[data-sku-option]');
+    if (optEl) {
+      e.preventDefault();
+      selectSkuPickerOption(optEl.dataset.skuOption);
+      return;
+    }
+
+    if (
+      !skuPickerMenu.contains(e.target) &&
+      e.target !== skuPickerState.activeInput
+    ) {
+      closeSkuPicker();
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    const input = e.target;
+    if (input?.matches?.('input[data-sku-picker="true"]') && skuPickerState.activeInput === input && !skuPickerMenu.classList.contains('hidden')) {
+      openSkuPicker(input, input.value);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (!skuPickerState.activeInput || skuPickerMenu.classList.contains('hidden')) return;
+    const options = [...skuPickerMenu.querySelectorAll('li[data-sku-option]')];
+    if (e.key === 'Escape') {
+      closeSkuPicker();
+    } else if (e.key === 'ArrowDown' && options.length > 0) {
+      e.preventDefault();
+      skuPickerState.highlightedIdx = (skuPickerState.highlightedIdx + 1) % options.length;
+      options.forEach((o, i) => {
+        o.classList.toggle('bg-slate-50', i === skuPickerState.highlightedIdx);
+        o.classList.toggle('dark:bg-slate-800/70', i === skuPickerState.highlightedIdx);
+      });
+      options[skuPickerState.highlightedIdx]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowUp' && options.length > 0) {
+      e.preventDefault();
+      skuPickerState.highlightedIdx = (skuPickerState.highlightedIdx - 1 + options.length) % options.length;
+      options.forEach((o, i) => {
+        o.classList.toggle('bg-slate-50', i === skuPickerState.highlightedIdx);
+        o.classList.toggle('dark:bg-slate-800/70', i === skuPickerState.highlightedIdx);
+      });
+      options[skuPickerState.highlightedIdx]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && options[skuPickerState.highlightedIdx]) {
+      e.preventDefault();
+      selectSkuPickerOption(options[skuPickerState.highlightedIdx].dataset.skuOption);
+    }
+  });
+
+  document.getElementById('preview-table-scroll')?.addEventListener('scroll', closeSkuPicker);
+  document.getElementById('issues-cards-list')?.addEventListener('scroll', closeSkuPicker);
+  window.addEventListener('resize', closeSkuPicker);
 
   // Toggle extra detail columns (Status & Original Item Text)
   document.getElementById('btn-toggle-show-all').addEventListener('click', () => {
